@@ -223,8 +223,37 @@
 
   // --- MapLibre 3D Drone Map Factory ---
   function createDroneMap(containerId, initialCenter = [32.4745, 37.9627]) {
+    if (window.pmtiles && !window.__pmtilesRegistered) {
+      const protocol = new window.pmtiles.Protocol();
+      maplibregl.addProtocol('pmtiles', protocol.tile);
+      window.__pmtilesRegistered = true;
+    }
+
+    const heightExpr = [
+      'case',
+      ['has', 'height'], ['get', 'height'],
+      ['has', 'num_floors'], ['*', ['get', 'num_floors'], 3.4],
+      9.5
+    ];
+
+    const fallbackColorExpr = [
+      'interpolate',
+      ['linear'],
+      heightExpr,
+      4, '#d6cfc4',
+      12, '#dedad2',
+      22, '#cfd6df',
+      45, '#b8c4d4'
+    ];
+
     const style = {
       version: 8,
+      light: {
+        anchor: 'map',
+        color: '#fff6e8',
+        intensity: 0.45,
+        position: [1.5, 210, 42]
+      },
       sky: {
         'sky-color': '#1e2f4a',
         'sky-horizon-blend': 0.4,
@@ -256,9 +285,10 @@
           tileSize: 256,
           maxzoom: 15
         },
-        openfreemap: {
+        overtureBuildings: {
           type: 'vector',
-          url: 'https://tiles.openfreemap.org/planet'
+          url: 'pmtiles://https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles',
+          attribution: 'Overture Maps'
         }
       },
       ...(IS_MOBILE ? {} : {
@@ -273,22 +303,31 @@
         {
           id: '3d-buildings',
           type: 'fill-extrusion',
-          source: 'openfreemap',
+          source: 'overtureBuildings',
           'source-layer': 'building',
-          minzoom: 14,
-          filter: ['!=', ['get', 'hide_3d'], true],
+          minzoom: IS_MOBILE ? 14.5 : 14,
+          filter: ['all', ['!=', ['get', 'is_underground'], true], ['!=', ['get', 'has_parts'], true]],
           paint: {
-            'fill-extrusion-color': [
-              'interpolate',
-              ['linear'],
-              ['coalesce', ['get', 'render_height'], 8],
-              0, '#94a3b8',
-              25, '#cbd5e1',
-              60, '#e2e8f0'
-            ],
-            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
-            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.52
+            'fill-extrusion-color': ['case', ['has', 'facade_color'], ['to-color', ['get', 'facade_color'], '#dedad2'], fallbackColorExpr],
+            'fill-extrusion-height': heightExpr,
+            'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0],
+            'fill-extrusion-opacity': 0.84,
+            'fill-extrusion-vertical-gradient': true
+          }
+        },
+        {
+          id: '3d-building-parts',
+          type: 'fill-extrusion',
+          source: 'overtureBuildings',
+          'source-layer': 'building_part',
+          minzoom: IS_MOBILE ? 15 : 14.5,
+          filter: ['!=', ['get', 'is_underground'], true],
+          paint: {
+            'fill-extrusion-color': ['case', ['has', 'facade_color'], ['to-color', ['get', 'facade_color'], '#dedad2'], fallbackColorExpr],
+            'fill-extrusion-height': heightExpr,
+            'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0],
+            'fill-extrusion-opacity': 0.86,
+            'fill-extrusion-vertical-gradient': true
           }
         }
       ]
@@ -310,7 +349,7 @@
     // Suppress transient tile abort/network chatter while keeping genuine errors
     map.on('error', (e) => {
       if (e && e.error && e.error.name === 'AbortError') return;
-      if (e && e.sourceId && (e.sourceId === 'terrainDem' || e.sourceId === 'openfreemap')) return;
+      if (e && e.sourceId && (e.sourceId === 'terrainDem' || e.sourceId === 'overtureBuildings')) return;
       if (e && e.error) console.warn('Map warning:', e.error.message || e.error);
     });
 
@@ -370,8 +409,9 @@
   }
 
   function setBuildingsVisible(map, visible) {
-    if (!map.getLayer('3d-buildings')) return;
-    map.setLayoutProperty('3d-buildings', 'visibility', visible ? 'visible' : 'none');
+    const val = visible ? 'visible' : 'none';
+    if (map.getLayer('3d-buildings')) map.setLayoutProperty('3d-buildings', 'visibility', val);
+    if (map.getLayer('3d-building-parts')) map.setLayoutProperty('3d-building-parts', 'visibility', val);
   }
 
   function setTerrainEnabled(map, enabled) {
@@ -590,6 +630,7 @@
     renderStationBadgeSvg,
     haversineMeters,
     computeBearing,
+    normalizeDeltaAngle,
     lerpAngle,
     offsetLatLon,
     rawPointAtDistance,

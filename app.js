@@ -1,4 +1,5 @@
-import * as FB from './firebase-client.js';
+import * as FB from './firebase-client.js?v=4';
+import { createCar3DLayer } from './car3d.js?v=4';
 
 (() => {
   'use strict';
@@ -22,6 +23,8 @@ import * as FB from './firebase-client.js';
     lastPct: -1,
     lastBannerPinId: null,
     lastBannerDistText: '',
+    lastCarDist: null,
+    car3d: null,
     carMarker: null,
     pinMarkers: [],
     scrubbing: false
@@ -86,7 +89,14 @@ import * as FB from './firebase-client.js';
 
   map.on('load', () => {
     C.setupRouteLayers(map);
-    state.carMarker = C.createCarMarker(map, [32.4745, 37.9627]);
+    try {
+      state.car3d = createCar3DLayer(map);
+      map.addLayer(state.car3d.layer);
+    } catch (err) {
+      console.warn('3D car fallback:', err);
+      state.car3d = null;
+      state.carMarker = C.createCarMarker(map, [32.4745, 37.9627]);
+    }
     initRoute(window.DEFAULT_ROUTE);
     FB.subscribePins(
       (pins) => {
@@ -280,7 +290,28 @@ import * as FB from './firebase-client.js';
   }
 
   function applyCarAndCamera(sample, dt, instant) {
-    if (state.carMarker) {
+    if (state.car3d) {
+      const a1 = C.rawPointAtDistance(state.route, Math.min(state.route.totalDistance, sample.dist + 8));
+      const a2 = C.rawPointAtDistance(state.route, Math.min(state.route.totalDistance, sample.dist + 26));
+      const headingAhead =
+        C.haversineMeters(a1.lat, a1.lon, a2.lat, a2.lon) > 1
+          ? C.computeBearing(a1.lat, a1.lon, a2.lat, a2.lon)
+          : sample.heading;
+      const turnDeltaDeg = C.normalizeDeltaAngle(sample.heading, headingAhead);
+      const targetSteerRad = Math.max(-0.48, Math.min(0.48, ((turnDeltaDeg * Math.PI) / 180) * 0.85));
+      const rawDelta = state.lastCarDist === null || instant ? 0 : sample.dist - state.lastCarDist;
+      const deltaDist = Math.abs(rawDelta) > 80 ? 0 : rawDelta;
+      state.lastCarDist = sample.dist;
+      state.car3d.update({
+        lon: sample.lon,
+        lat: sample.lat,
+        heading: sample.heading,
+        targetSteerRad,
+        deltaDist,
+        isPlaying: state.isPlaying,
+        dt
+      });
+    } else if (state.carMarker) {
       state.carMarker.setLngLat([sample.lon, sample.lat]);
       state.carMarker.setRotation(sample.heading);
     }
@@ -362,6 +393,10 @@ import * as FB from './firebase-client.js';
   function setPlaying(play) {
     state.isPlaying = play;
     el.btnPlay.innerHTML = play ? C.ICONS.pause : C.ICONS.play;
+    if (state.route && state.car3d) {
+      const s = C.sampleAtDistance(state.route, state.currentDist);
+      applyCarAndCamera(s, 0.016, true);
+    }
   }
 
   function jumpToDist(dist, lockCamera = true) {
