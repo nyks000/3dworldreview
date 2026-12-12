@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Hoca Paneli — İstasyon Pinleme</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="../style.css?v=3" />
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Admin Password Gate -->
+  <div id="authGate" class="auth-gate">
+    <form id="authForm" class="auth-card">
+      <div class="auth-title">Hoca Paneli</div>
+      <div class="auth-sub">İstasyon eklemek veya düzenlemek için yönetici şifresini gir.</div>
+      <div class="field">
+        <label for="adminPassInput">Şifre</label>
+        <input id="adminPassInput" type="password" autocomplete="current-password" placeholder="Şifre" required />
+      </div>
+      <div id="authError" class="auth-error hidden"></div>
+      <button id="btnLogin" type="submit" class="btn-flat primary" style="width:100%;">Giriş Yap</button>
+      <a href="../" class="auth-back-link">Öğrenci görünümüne dön</a>
+    </form>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="top-bar">
+    <div class="top-left-group">
+      <a href="../" class="admin-badge-pill panel-surface" title="Öğrenci görünümüne dön">
+        <span id="icoBack"></span>
+        <span>Hoca Paneli</span>
+      </a>
+    </div>
+
+    <div class="top-right-group">
+      <button id="btnMapPin" class="btn-pill panel-surface" title="Haritaya tıklayarak pin bırak">
+        <span id="icoCrosshair"></span>
+        <span class="hide-sm">Haritadan Pinle</span>
+      </button>
+      <button id="btnPinHere" class="btn-pill primary panel-surface" title="Aracın bulunduğu yere pin bırak">
+        <span id="icoPlus"></span>
+        <span class="hide-sm">Konuma Pinle</span>
+      </button>
+      <button id="btnAdminMenu" class="icon-btn panel-surface" title="Diğer Seçenekler"></button>
+    </div>
+  </header>
+
+  <!-- Overflow Menu -->
+  <div id="adminMenuPopover" class="menu-popover panel-surface hidden">
+    <div class="menu-section-label">Yedek & Aktarım</div>
+    <button id="btnDownloadPins" class="menu-action-btn">
+      <span id="icoDownload"></span>
+      <span>JSON Yedek İndir</span>
+    </button>
+    <button id="btnImportPins" class="menu-action-btn">
+      <span id="icoUpload"></span>
+      <span>JSON İçe Aktar</span>
+    </button>
+    <input id="importPinsInput" type="file" accept=".json" hidden />
+
+    <button id="btnGoogleEarth" class="menu-action-btn">
+      <span id="icoEarth"></span>
+      <span>Google Earth Turu (.kml)</span>
+    </button>
+
+    <div class="menu-section-label">Görünüm & Oturum</div>
+    <button id="btnStreetView" class="menu-action-btn">
+      <span id="icoSv"></span>
+      <span>Sokak Görünümünü Aç</span>
+    </button>
+    <button id="btnLogout" class="menu-action-btn">
+      <span id="icoLogout"></span>
+      <span>Çıkış Yap</span>
+    </button>
+  </div>
+
+  <!-- Map Click Mode Hint -->
+  <div id="mapPinHint" class="map-hint-bar hidden">
+    Haritada pinlemek istediğin noktaya dokun
+  </div>
+
+  <!-- Free Camera Return Pill -->
+  <button id="freeCamPill" class="floating-pill panel-surface hidden">
+    <span id="icoLocate"></span>
+    <span>Takibe Dön</span>
+  </button>
+
+  <!-- Bottom Floating Control Dock -->
+  <footer class="bottom-dock panel-surface">
+    <div id="scrubber" class="scrubber" role="slider" aria-label="Rota ilerlemesi">
+      <div class="scrubber-track">
+        <div id="scrubberFill" class="scrubber-fill"></div>
+        <div id="scrubberPins" class="scrubber-pins"></div>
+        <div id="scrubberThumb" class="scrubber-thumb"></div>
+      </div>
+    </div>
+
+    <div class="dock-row">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="btnPlay" class="play-circle-btn" title="Oynat / Duraklat"></button>
+        <div class="dist-pill" style="padding:0 6px;height:36px;">
+          <strong id="hudDist">0.0</strong>
+          <span id="hudTotal">/ 10.6 km</span>
+        </div>
+      </div>
+
+      <button id="btnCam" class="icon-btn cam-btn panel-surface" title="Kamera Modu">
+        <span id="icoCam"></span>
+        <span id="camLabel">DRN</span>
+      </button>
+
+      <button id="btnStations" class="stations-trigger">
+        <span id="icoStations"></span>
+        <span>Pinler (<span id="pinCount">0</span>)</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Pins & KML Stops Bottom Sheet -->
+  <div id="pinsSheet" class="sheet-backdrop hidden">
+    <div class="sheet-panel">
+      <div class="sheet-header">
+        <div class="sheet-title">Canlı İstasyonlar</div>
+        <button id="btnCloseSheet" class="mini-icon-btn" title="Kapat"></button>
+      </div>
+      <div class="sheet-body">
+        <div id="pinsList"></div>
+        <div class="sub-heading">KML Kaydındaki Duraklamalar</div>
+        <div id="stopsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pin Editor Modal -->
+  <div id="pinModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle">İstasyon Ekle</h2>
+        <button id="btnCloseModal" class="mini-icon-btn"></button>
+      </div>
+
+      <div id="stickerGrid" class="sticker-grid"></div>
+
+      <div class="field">
+        <label for="pinTitleInput">Başlık</label>
+        <input id="pinTitleInput" type="text" placeholder="Örn: 2. Paralel Park Alanı" />
+      </div>
+
+      <div class="field">
+        <label for="pinNoteInput">Hoca Notu</label>
+        <textarea id="pinNoteInput" rows="3" placeholder="Örn: Sağ aynayı 3. dubaya eşitle, tam sağ kır..."></textarea>
+      </div>
+
+      <div id="pinCoordMeta" class="coord-meta"></div>
+
+      <div class="modal-actions">
+        <button id="btnCancelPin" class="btn-flat">İptal</button>
+        <button id="btnSavePin" class="btn-flat primary">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="../route-data.js"></script>
+  <script src="../shared.js?v=3"></script>
+  <script type="module" src="admin.js?v=3"></script>
+</body>
+</html>

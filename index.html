@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Ehliyet Rotası — 3D Drone Takip</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Top Bar -->
+  <header class="top-bar">
+    <div class="top-left-group">
+      <div class="dist-pill panel-surface">
+        <strong id="hudDist">0.0</strong>
+        <span id="hudTotal">/ 10.6 km</span>
+      </div>
+    </div>
+
+    <div class="top-right-group">
+      <button id="btnCam" class="icon-btn cam-btn panel-surface" title="Kamera Modu (C)">
+        <span id="icoCam"></span>
+        <span id="camLabel">DRN</span>
+      </button>
+      <button id="btnStreetView" class="icon-btn panel-surface" title="Sokak Görünümü (V)"></button>
+      <button id="btnMenu" class="icon-btn panel-surface" title="Katmanlar ve Seçenekler"></button>
+    </div>
+  </header>
+
+  <!-- Layers & Options Popover -->
+  <div id="menuPopover" class="menu-popover panel-surface hidden">
+    <div id="toggleBuildings" class="menu-switch-row on">
+      <span>3D Binalar</span>
+      <span class="switch-track"></span>
+    </div>
+
+    <div id="toggleTerrain" class="menu-switch-row on">
+      <span>3D Arazi Eğimi</span>
+      <span class="switch-track"></span>
+    </div>
+
+    <button id="btnGoogleEarth" class="menu-action-btn">
+      <span id="icoEarth"></span>
+      <span>Google Earth Turu (.kml)</span>
+    </button>
+  </div>
+
+  <!-- Contextual Pin Alert Banner (Only visible < 110m from a pin) -->
+  <div id="pinBanner" class="pin-banner panel-surface hidden">
+    <div id="pinBannerIcon" class="pin-banner-icon"></div>
+    <div class="pin-banner-body">
+      <div id="pinBannerTitle" class="pin-banner-title"></div>
+      <div id="pinBannerNote" class="pin-banner-note"></div>
+    </div>
+    <div id="pinBannerDist" class="pin-banner-dist"></div>
+  </div>
+
+  <!-- Free Camera Return Pill -->
+  <button id="freeCamPill" class="floating-pill panel-surface hidden">
+    <span id="icoLocate"></span>
+    <span>Takibe Dön</span>
+  </button>
+
+  <!-- Bottom Floating Control Dock -->
+  <footer class="bottom-dock panel-surface">
+    <div id="scrubber" class="scrubber" role="slider" aria-label="Rota ilerlemesi">
+      <div class="scrubber-track">
+        <div id="scrubberFill" class="scrubber-fill"></div>
+        <div id="scrubberPins" class="scrubber-pins"></div>
+        <div id="scrubberThumb" class="scrubber-thumb"></div>
+      </div>
+    </div>
+
+    <div class="dock-row">
+      <button id="btnPlay" class="play-circle-btn" title="Oynat / Duraklat (Space)"></button>
+
+      <div class="speed-pills" id="speedGroup">
+        <button class="speed-btn active" data-speed="1">1x</button>
+        <button class="speed-btn" data-speed="2">2x</button>
+        <button class="speed-btn" data-speed="3">3x</button>
+      </div>
+
+      <button id="btnStations" class="stations-trigger">
+        <span id="icoStations"></span>
+        <span>İstasyonlar (<span id="stationCount">0</span>)</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Stations Bottom Sheet -->
+  <div id="stationsSheet" class="sheet-backdrop hidden">
+    <div class="sheet-panel">
+      <div class="sheet-header">
+        <div class="sheet-title">İstasyonlar</div>
+        <button id="btnCloseSheet" class="mini-icon-btn" title="Kapat"></button>
+      </div>
+      <div id="stationsList" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="route-data.js"></script>
+  <script src="shared.js?v=3"></script>
+  <script type="module" src="app.js?v=3"></script>
+</body>
+</html>

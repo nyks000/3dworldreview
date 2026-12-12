@@ -1,0 +1,109 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Database: (default) (Cloud Firestore Standard edition)
+//
+// Collection: pins
+// Document ID: {pinId}
+// Description: Public driving exam route station pins managed by the admin.
+//              Contains no PII.
+// Fields:
+//   - type: string (required, enum: 'parallel' | 'lpark' | 'reverse' | 'brake' | 'hill' | 'deadend' | 'caution' | 'note')
+//   - title: string (required, length 1..100)
+//   - note: string (required, length 0..500)
+//   - lat: number (required, int or float, range -90..90)
+//   - lon: number (required, int or float, range -180..180)
+//   - dist: number (required, int or float, range 0..100000)
+//   - updatedAt: timestamp (required, e.g. serverTimestamp())
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user is the authorized admin
+    function isAdmin() {
+      return isAuthenticated() &&
+        request.auth.uid == 'dld6pFtATJd0XL3SSz7d70hvUG82';
+    }
+
+    // Validate that all required fields exist in incoming document data
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that incoming document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate string type and inclusive length bounds
+    function validStringLength(data, field, minLen, maxLen) {
+      return data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    // Validate numeric type (int or float) and inclusive range bounds
+    // Note: NaN fails >= / <= comparisons in CEL
+    function isValidNumberRange(value, minVal, maxVal) {
+      return (value is int || value is float) &&
+        value >= minVal &&
+        value <= maxVal;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidPinType(pinType) {
+      return pinType is string &&
+        pinType in ['parallel', 'lpark', 'reverse', 'brake', 'hill', 'deadend', 'caution', 'note'];
+    }
+
+    function isValidPin(data) {
+      let allowedKeys = ['type', 'title', 'note', 'lat', 'lon', 'dist', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedKeys) &&
+        hasRequiredFields(allowedKeys) &&
+        isValidPinType(data.type) &&
+        validStringLength(data, 'title', 1, 100) &&
+        validStringLength(data, 'note', 0, 500) &&
+        isValidNumberRange(data.lat, -90, 90) &&
+        isValidNumberRange(data.lon, -180, 180) &&
+        isValidNumberRange(data.dist, 0, 100000) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /pins/{pinId} {
+      // Publicly readable so unauthenticated students can view route station pins
+      allow read: if true;
+
+      // Only the authorized admin can create, update, or delete pins,
+      // and every write must pass strict schema and type validation.
+      allow create: if isAdmin() && isValidPin(request.resource.data);
+      allow update: if isAdmin() && isValidPin(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Explicit default deny for all other collections and nested subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
