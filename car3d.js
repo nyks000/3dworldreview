@@ -1,7 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
 export function createCar3DLayer(map) {
-  const VISUAL_SCALE = 1.35;
   const WHEEL_RADIUS = 0.34;
 
   const carState = {
@@ -28,19 +27,43 @@ export function createCar3DLayer(map) {
   const carRoot = new THREE.Group();
   scene.add(carRoot);
 
-  // Soft ground shadow oval
-  const shadowGeo = new THREE.CircleGeometry(1.32, 24);
+  // Soft ground shadow disc + high-contrast locator ring & forward chevron
+  const shadowGeo = new THREE.CircleGeometry(2.3, 32);
   shadowGeo.rotateX(-Math.PI / 2);
-  shadowGeo.scale(1.0, 1.0, 1.85);
   const shadowMat = new THREE.MeshBasicMaterial({
     color: 0x05070c,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.48,
     depthWrite: false
   });
   const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-  shadowMesh.position.y = 0.03;
+  shadowMesh.position.y = 0.02;
   carRoot.add(shadowMesh);
+
+  const ringGeo = new THREE.RingGeometry(2.35, 2.75, 36);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false
+  });
+  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+  ringMesh.position.y = 0.04;
+  carRoot.add(ringMesh);
+
+  const chevronGeo = new THREE.ConeGeometry(0.65, 1.15, 3);
+  chevronGeo.rotateX(-Math.PI / 2);
+  const chevronMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false
+  });
+  const chevronMesh = new THREE.Mesh(chevronGeo, chevronMat);
+  chevronMesh.scale.set(1.0, 0.05, 1.0);
+  chevronMesh.position.set(0, 0.05, -3.25);
+  carRoot.add(chevronMesh);
 
   // Body group (rotates gently on Z for corner roll)
   const bodyGroup = new THREE.Group();
@@ -190,13 +213,17 @@ export function createCar3DLayer(map) {
         ? (mapInstance.queryTerrainElevation([carState.lon, carState.lat]) || 0)
         : 0;
       const merc = maplibregl.MercatorCoordinate.fromLngLat([carState.lon, carState.lat], alt);
-      const s = merc.meterInMercatorCoordinateUnits() * VISUAL_SCALE;
+      const meterScale = merc.meterInMercatorCoordinateUnits();
+      const z = mapInstance.getZoom();
+      const zoomFactor = Math.pow(2, Math.max(-1.2, Math.min(4.2, 17.5 - z)) * 0.88);
+      const s = meterScale * 2.6 * zoomFactor;
+      const zLift = meterScale * 0.35;
 
       mProj.fromArray(matrix);
       rotYMat.makeRotationAxis(yAxis, (-carState.heading * Math.PI) / 180);
       scaleVec.set(s, -s, s);
       mModel
-        .makeTranslation(merc.x, merc.y, merc.z)
+        .makeTranslation(merc.x, merc.y, merc.z + zLift)
         .scale(scaleVec)
         .multiply(rotXMat)
         .multiply(rotYMat);
