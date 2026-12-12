@@ -27,7 +27,15 @@ import { createCar3DLayer } from './car3d.js?v=5';
     car3d: null,
     carMarker: null,
     pinMarkers: [],
-    scrubbing: false
+    scrubbing: false,
+    quizMode: false,
+    activeQuiz: null,
+    quizAnswered: {},
+    quizRevealUntilDist: 0,
+    quizRevealColor: '#f59e0b',
+    quizFeedbackTimer: null,
+    quizSummaryShown: false,
+    lastQuizHudText: ''
   };
 
   const el = {
@@ -62,6 +70,32 @@ import { createCar3DLayer } from './car3d.js?v=5';
     stationsSheet: document.getElementById('stationsSheet'),
     btnCloseSheet: document.getElementById('btnCloseSheet'),
     stationsList: document.getElementById('stationsList'),
+    btnQuiz: document.getElementById('btnQuiz'),
+    icoQuiz: document.getElementById('icoQuiz'),
+    quizHudBar: document.getElementById('quizHudBar'),
+    quizHudStep: document.getElementById('quizHudStep'),
+    quizHudScore: document.getElementById('quizHudScore'),
+    quizHudNext: document.getElementById('quizHudNext'),
+    btnSkipNextRb: document.getElementById('btnSkipNextRb'),
+    icoSkipNext: document.getElementById('icoSkipNext'),
+    skipNextLabel: document.getElementById('skipNextLabel'),
+    quizCard: document.getElementById('quizCard'),
+    quizCardBadge: document.getElementById('quizCardBadge'),
+    quizCardName: document.getElementById('quizCardName'),
+    quizCardScore: document.getElementById('quizCardScore'),
+    quizQuestion: document.getElementById('quizQuestion'),
+    quizOptions: document.getElementById('quizOptions'),
+    quizFeedback: document.getElementById('quizFeedback'),
+    quizFeedbackTitle: document.getElementById('quizFeedbackTitle'),
+    quizFeedbackHint: document.getElementById('quizFeedbackHint'),
+    btnQuizContinue: document.getElementById('btnQuizContinue'),
+    quizSummary: document.getElementById('quizSummary'),
+    btnCloseSummary: document.getElementById('btnCloseSummary'),
+    quizSummaryScore: document.getElementById('quizSummaryScore'),
+    quizSummarySub: document.getElementById('quizSummarySub'),
+    quizSummarySeq: document.getElementById('quizSummarySeq'),
+    btnExitQuiz: document.getElementById('btnExitQuiz'),
+    btnRetryQuiz: document.getElementById('btnRetryQuiz'),
     toast: document.getElementById('toast')
   };
 
@@ -74,6 +108,9 @@ import { createCar3DLayer } from './car3d.js?v=5';
   el.btnPlay.innerHTML = C.ICONS.play;
   el.icoStations.innerHTML = C.ICONS.list;
   el.btnCloseSheet.innerHTML = C.ICONS.close;
+  el.icoQuiz.innerHTML = C.ICONS.roundabout;
+  el.icoSkipNext.innerHTML = C.ICONS.skipNext;
+  el.btnCloseSummary.innerHTML = C.ICONS.close;
   el.toggleTerrain.classList.toggle('on', state.showTerrain);
 
   const map = C.createDroneMap('map');
@@ -134,14 +171,10 @@ import { createCar3DLayer } from './car3d.js?v=5';
     updateCompletedLine(true);
   }
 
-  function renderPins() {
-    state.pinMarkers.forEach((m) => m.remove());
-    state.pinMarkers = [];
-    el.stationCount.textContent = state.pins.length;
-
-    // Scrubber pin dots
+  function renderScrubberMarkers() {
     el.scrubberPins.innerHTML = '';
     const total = state.route ? state.route.totalDistance : 1;
+
     state.pins.forEach((pin) => {
       const st = C.getStationType(pin.type);
       const dot = document.createElement('span');
@@ -149,6 +182,27 @@ import { createCar3DLayer } from './car3d.js?v=5';
       dot.style.left = `${(pin.dist / total) * 100}%`;
       dot.style.background = st.color;
       el.scrubberPins.appendChild(dot);
+    });
+
+    if (state.quizMode) {
+      C.ROUNDABOUTS.forEach((rb) => {
+        const dot = document.createElement('span');
+        const ans = state.quizAnswered[rb.id];
+        dot.className = `scrubber-rb-dot${ans ? (ans.correct ? ' correct' : ' wrong') : ''}`;
+        dot.style.left = `${(rb.triggerDist / total) * 100}%`;
+        el.scrubberPins.appendChild(dot);
+      });
+    }
+  }
+
+  function renderPins() {
+    state.pinMarkers.forEach((m) => m.remove());
+    state.pinMarkers = [];
+    el.stationCount.textContent = state.pins.length;
+
+    renderScrubberMarkers();
+    state.pins.forEach((pin) => {
+      const st = C.getStationType(pin.type);
 
       // Map sticker marker
       const mEl = document.createElement('div');
@@ -230,14 +284,37 @@ import { createCar3DLayer } from './car3d.js?v=5';
 
   function updateCompletedLine(force = false) {
     if (!state.route) return;
-    const ratio = state.route.totalDistance > 0 ? state.currentDist / state.route.totalDistance : 0;
+    const total = state.route.totalDistance;
+    const ratio = total > 0 ? state.currentDist / total : 0;
     if (!force && Math.abs(ratio - state.lastGradRatio) < 0.002) return;
     state.lastGradRatio = ratio;
-    C.updateRouteProgress(map, ratio);
+    const revealUntilRatio = total > 0 && state.quizRevealUntilDist > 0 ? state.quizRevealUntilDist / total : 0;
+    C.updateRouteProgress(map, ratio, {
+      hideAhead: state.quizMode,
+      revealUntilRatio,
+      revealColor: state.quizRevealColor
+    });
   }
 
-  function isCameraSettled(sample) {
-    if (!state.followCamera) return true;
+  function getCameraTarget(sample) {
+    if (state.activeQuiz) {
+      const rb = state.activeQuiz;
+      const targetBearing =
+        state.cameraMode === 'top'
+          ? 0
+          : C.computeBearing(sample.lat, sample.lon, rb.centerLat, rb.centerLon);
+      const targetCenter = {
+        lon: sample.lon + (rb.centerLon - sample.lon) * 0.62,
+        lat: sample.lat + (rb.centerLat - sample.lat) * 0.62
+      };
+      const targetPitch = state.cameraMode === 'top' ? 0 : 46;
+      const targetZoom =
+        state.cameraMode === 'top'
+          ? (rb.isLarge ? 16.0 : 16.7)
+          : (rb.isLarge ? 16.35 : 17.0);
+      return { targetCenter, targetBearing, targetPitch, targetZoom };
+    }
+
     const preset = C.CAMERA_PRESETS[state.cameraMode];
     const p1 = C.rawPointAtDistance(state.route, Math.min(state.route.totalDistance, sample.dist + 10));
     const p2 = C.rawPointAtDistance(state.route, Math.min(state.route.totalDistance, sample.dist + 42));
@@ -248,13 +325,24 @@ import { createCar3DLayer } from './car3d.js?v=5';
           ? C.computeBearing(p1.lat, p1.lon, p2.lat, p2.lon)
           : sample.heading;
     const targetCenter = C.offsetLatLon(sample.lat, sample.lon, preset.lookAhead, targetBearing);
+    return {
+      targetCenter,
+      targetBearing,
+      targetPitch: preset.pitch,
+      targetZoom: preset.zoom
+    };
+  }
+
+  function isCameraSettled(sample) {
+    if (!state.followCamera) return true;
+    const { targetCenter, targetBearing, targetPitch, targetZoom } = getCameraTarget(sample);
     const dBearing = Math.abs((((targetBearing - state.camState.bearing) + 540) % 360) - 180);
     return (
       Math.abs(targetCenter.lon - state.camState.lon) < 1e-7 &&
       Math.abs(targetCenter.lat - state.camState.lat) < 1e-7 &&
       dBearing < 0.08 &&
-      Math.abs(preset.pitch - state.camState.pitch) < 0.03 &&
-      Math.abs(preset.zoom - state.camState.zoom) < 0.01
+      Math.abs(targetPitch - state.camState.pitch) < 0.03 &&
+      Math.abs(targetZoom - state.camState.zoom) < 0.01
     );
   }
 
@@ -265,9 +353,36 @@ import { createCar3DLayer } from './car3d.js?v=5';
 
     if (state.route) {
       if (state.isPlaying) {
+        const prevDist = state.currentDist;
         const cur = C.sampleAtDistance(state.route, state.currentDist);
         const effKmh = Math.max(18, cur.speedKmh || 0);
         state.currentDist += (effKmh / 3.6) * state.speedMultiplier * dt;
+
+        if (state.quizMode && !state.activeQuiz) {
+          const triggerRb = C.ROUNDABOUTS.find((rb) => {
+            if (state.quizAnswered[rb.id]) return false;
+            return (
+              (prevDist < rb.triggerDist && state.currentDist >= rb.triggerDist) ||
+              (state.currentDist >= rb.triggerDist && state.currentDist <= rb.enterDist + 10)
+            );
+          });
+
+          if (triggerRb) {
+            state.currentDist = triggerRb.triggerDist;
+            const sTrig = C.sampleAtDistance(state.route, state.currentDist);
+            applyCarAndCamera(sTrig, dt, false);
+            updateHUD(sTrig);
+            updateCompletedLine(true);
+            openQuizForRoundabout(triggerRb);
+            requestAnimationFrame(tick);
+            return;
+          }
+
+          if (state.quizRevealUntilDist > 0 && state.currentDist >= state.quizRevealUntilDist) {
+            state.quizRevealUntilDist = 0;
+            updateCompletedLine(true);
+          }
+        }
 
         if (state.currentDist >= state.route.totalDistance) {
           state.currentDist = state.route.totalDistance;
@@ -278,6 +393,16 @@ import { createCar3DLayer } from './car3d.js?v=5';
         applyCarAndCamera(sample, dt, false);
         updateHUD(sample);
         updateCompletedLine(false);
+
+        if (state.quizMode && !state.activeQuiz && !state.quizSummaryShown) {
+          const allAnswered = Object.keys(state.quizAnswered).length === C.ROUNDABOUTS.length;
+          const lastRb = C.ROUNDABOUTS[C.ROUNDABOUTS.length - 1];
+          if (allAnswered && (state.currentDist >= lastRb.exitDist + 25 || state.currentDist >= state.route.totalDistance)) {
+            state.quizSummaryShown = true;
+            setPlaying(false);
+            showQuizSummary();
+          }
+        }
       } else {
         const sample = C.sampleAtDistance(state.route, state.currentDist);
         if (!isCameraSettled(sample)) {
@@ -317,24 +442,14 @@ import { createCar3DLayer } from './car3d.js?v=5';
     }
     if (!state.followCamera) return;
 
-    const preset = C.CAMERA_PRESETS[state.cameraMode];
-    const p1 = C.rawPointAtDistance(state.route, Math.min(state.route.totalDistance, sample.dist + 10));
-    const p2 = C.rawPointAtDistance(state.route, Math.min(state.route.totalDistance, sample.dist + 42));
-    const targetBearing =
-      state.cameraMode === 'top'
-        ? 0
-        : C.haversineMeters(p1.lat, p1.lon, p2.lat, p2.lon) > 1
-          ? C.computeBearing(p1.lat, p1.lon, p2.lat, p2.lon)
-          : sample.heading;
-
-    const targetCenter = C.offsetLatLon(sample.lat, sample.lon, preset.lookAhead, targetBearing);
+    const { targetCenter, targetBearing, targetPitch, targetZoom } = getCameraTarget(sample);
 
     if (instant) {
       state.camState.lon = targetCenter.lon;
       state.camState.lat = targetCenter.lat;
       state.camState.bearing = targetBearing;
-      state.camState.pitch = preset.pitch;
-      state.camState.zoom = preset.zoom;
+      state.camState.pitch = targetPitch;
+      state.camState.zoom = targetZoom;
     } else {
       const kPos = 1 - Math.exp(-5.8 * dt);
       const kRot = 1 - Math.exp(-3.8 * dt);
@@ -342,8 +457,8 @@ import { createCar3DLayer } from './car3d.js?v=5';
       state.camState.lon += (targetCenter.lon - state.camState.lon) * kPos;
       state.camState.lat += (targetCenter.lat - state.camState.lat) * kPos;
       state.camState.bearing = C.lerpAngle(state.camState.bearing, targetBearing, kRot);
-      state.camState.pitch += (preset.pitch - state.camState.pitch) * kZoom;
-      state.camState.zoom += (preset.zoom - state.camState.zoom) * kZoom;
+      state.camState.pitch += (targetPitch - state.camState.pitch) * kZoom;
+      state.camState.zoom += (targetZoom - state.camState.zoom) * kZoom;
     }
 
     map.jumpTo({
@@ -366,6 +481,19 @@ import { createCar3DLayer } from './car3d.js?v=5';
       state.lastPct = pct;
       el.scrubberFill.style.width = `${pct}%`;
       el.scrubberThumb.style.left = `${pct}%`;
+    }
+
+    if (state.activeQuiz) {
+      if (state.lastBannerPinId !== null) {
+        state.lastBannerPinId = null;
+        state.lastBannerDistText = '';
+        el.pinBanner.classList.add('hidden');
+      }
+      return;
+    }
+
+    if (state.quizMode) {
+      updateQuizHud();
     }
 
     const nearPin = state.pins.find((p) => p.dist >= sample.dist - 15 && p.dist - sample.dist <= 110);
@@ -421,12 +549,232 @@ import { createCar3DLayer } from './car3d.js?v=5';
     el.camLabel.textContent = C.CAMERA_PRESETS[next].short;
   }
 
+  // --- Kavşak Test Modu ---
+  function getQuizStats() {
+    const entries = Object.values(state.quizAnswered);
+    const correct = entries.filter((a) => a.correct).length;
+    const wrong = entries.length - correct;
+    return { total: C.ROUNDABOUTS.length, answered: entries.length, correct, wrong };
+  }
+
+  function getNextUnansweredRoundabout() {
+    const ahead = C.ROUNDABOUTS.find((rb) => !state.quizAnswered[rb.id] && rb.triggerDist >= state.currentDist - 5);
+    return ahead || C.ROUNDABOUTS.find((rb) => !state.quizAnswered[rb.id]) || null;
+  }
+
+  function updateQuizHud() {
+    if (!state.quizMode) return;
+    const st = getQuizStats();
+    const nextRb = getNextUnansweredRoundabout();
+    let nextStr = 'Bitti';
+    if (nextRb) {
+      const rem = Math.max(0, Math.round(nextRb.triggerDist - state.currentDist));
+      nextStr = rem >= 1000 ? `Sonraki: ${(rem / 1000).toFixed(1)} km` : `Sonraki: ${rem} m`;
+    }
+    const key = `${st.answered}|${st.correct}|${st.wrong}|${nextStr}`;
+    if (key === state.lastQuizHudText) return;
+    state.lastQuizHudText = key;
+
+    el.quizHudStep.textContent = `${st.answered}/${st.total}`;
+    el.quizHudScore.textContent = `${st.correct}D ${st.wrong}Y`;
+    el.quizHudNext.textContent = nextStr;
+    el.skipNextLabel.textContent = nextRb ? 'Kavşağa Git' : 'Sonuç';
+  }
+
+  function toggleQuizMode(enable) {
+    state.quizMode = enable;
+    clearTimeout(state.quizFeedbackTimer);
+    state.quizFeedbackTimer = null;
+    state.activeQuiz = null;
+    state.quizAnswered = {};
+    state.quizRevealUntilDist = 0;
+    state.quizRevealColor = '#f59e0b';
+    state.quizSummaryShown = false;
+    state.lastQuizHudText = '';
+
+    el.btnQuiz.classList.toggle('active', enable);
+    el.quizCard.classList.add('hidden');
+    el.quizSummary.classList.add('hidden');
+    el.quizHudBar.classList.toggle('hidden', !enable);
+
+    renderScrubberMarkers();
+
+    if (enable) {
+      jumpToDist(0, true);
+      updateQuizHud();
+      setPlaying(true);
+      showToast('Test Modu açık: kavşaklarda çıkış sorulacak');
+    } else {
+      updateCompletedLine(true);
+      showToast('Test Modu kapatıldı');
+    }
+  }
+
+  function openQuizForRoundabout(rb) {
+    clearTimeout(state.quizFeedbackTimer);
+    state.quizFeedbackTimer = null;
+    state.activeQuiz = rb;
+    state.followCamera = true;
+    state.quizRevealUntilDist = 0;
+
+    el.freeCamPill.classList.add('hidden');
+    el.pinBanner.classList.add('hidden');
+    state.lastBannerPinId = null;
+    el.quizHudBar.classList.add('hidden');
+
+    setPlaying(false);
+
+    const st = getQuizStats();
+    el.quizCardBadge.textContent = `Kavşak ${rb.id} / ${C.ROUNDABOUTS.length}`;
+    el.quizCardName.textContent = rb.name;
+    el.quizCardScore.textContent = `${st.correct}D ${st.wrong}Y`;
+    el.quizQuestion.textContent = 'Kaçıncı çıkıştan çıkıyoruz?';
+
+    el.quizOptions.style.setProperty('--exit-count', rb.exitCount);
+    el.quizOptions.innerHTML = '';
+    for (let i = 1; i <= rb.exitCount; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quiz-opt-btn';
+      btn.dataset.exit = String(i);
+      btn.innerHTML = `${i}<span>çıkış</span>`;
+      btn.onclick = () => submitQuizAnswer(i);
+      el.quizOptions.appendChild(btn);
+    }
+
+    el.quizFeedback.classList.add('hidden');
+    el.quizFeedback.classList.remove('is-correct', 'is-wrong');
+    el.quizCard.classList.remove('hidden');
+    updateCompletedLine(true);
+  }
+
+  function submitQuizAnswer(chosenExit) {
+    const rb = state.activeQuiz;
+    if (!rb || state.quizAnswered[rb.id]) return;
+
+    const isCorrect = chosenExit === rb.correctExit;
+    state.quizAnswered[rb.id] = { chosen: chosenExit, correct: isCorrect };
+
+    el.quizOptions.querySelectorAll('.quiz-opt-btn').forEach((btn) => {
+      const val = Number(btn.dataset.exit);
+      btn.disabled = true;
+      if (val === rb.correctExit) btn.classList.add('correct');
+      else if (val === chosenExit && !isCorrect) btn.classList.add('wrong');
+    });
+
+    el.quizFeedback.classList.remove('hidden', 'is-correct', 'is-wrong');
+    el.quizFeedback.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+    el.quizFeedbackTitle.textContent = isCorrect
+      ? `Doğru — ${rb.correctExit}. çıkış`
+      : `Yanlış — Doğrusu ${rb.correctExit}. çıkış`;
+    el.quizFeedbackHint.textContent = rb.hint;
+
+    const st = getQuizStats();
+    el.quizCardScore.textContent = `${st.correct}D ${st.wrong}Y`;
+
+    state.quizRevealUntilDist = rb.exitDist + 35;
+    state.quizRevealColor = isCorrect ? '#22c55e' : '#f59e0b';
+    updateCompletedLine(true);
+    renderScrubberMarkers();
+
+    clearTimeout(state.quizFeedbackTimer);
+    state.quizFeedbackTimer = setTimeout(resumeAfterQuiz, isCorrect ? 1300 : 2300);
+  }
+
+  function resumeAfterQuiz() {
+    clearTimeout(state.quizFeedbackTimer);
+    state.quizFeedbackTimer = null;
+    if (!state.activeQuiz) return;
+
+    state.activeQuiz = null;
+    state.followCamera = true;
+    el.freeCamPill.classList.add('hidden');
+    el.quizCard.classList.add('hidden');
+    if (state.quizMode) {
+      el.quizHudBar.classList.remove('hidden');
+      state.lastQuizHudText = '';
+      updateQuizHud();
+    }
+    setPlaying(true);
+  }
+
+  function skipToNextRoundabout() {
+    if (!state.quizMode || state.activeQuiz) return;
+    const nextRb = getNextUnansweredRoundabout();
+    if (!nextRb) {
+      showQuizSummary();
+      return;
+    }
+    state.quizRevealUntilDist = 0;
+    const targetDist = nextRb.triggerDist - state.currentDist <= 90
+      ? Math.max(0, nextRb.triggerDist - 12)
+      : Math.max(0, nextRb.triggerDist - 85);
+    jumpToDist(targetDist, true);
+    updateQuizHud();
+    setPlaying(true);
+  }
+
+  function showQuizSummary() {
+    clearTimeout(state.quizFeedbackTimer);
+    state.quizFeedbackTimer = null;
+    state.activeQuiz = null;
+    setPlaying(false);
+
+    el.quizCard.classList.add('hidden');
+    el.quizHudBar.classList.add('hidden');
+
+    const st = getQuizStats();
+    el.quizSummaryScore.textContent = `${st.correct} / ${st.total} Doğru`;
+    el.quizSummarySub.textContent =
+      st.wrong === 0
+        ? 'Tüm kavşaklar hatasız (3-2-2-2-1-3-2-3-3).'
+        : `${st.wrong} kavşakta hata yapıldı. Doğru dizi: 3-2-2-2-1-3-2-3-3`;
+
+    el.quizSummarySeq.innerHTML = '';
+    C.ROUNDABOUTS.forEach((rb) => {
+      const ans = state.quizAnswered[rb.id];
+      const chip = document.createElement('div');
+      chip.className = `quiz-seq-chip${ans ? (ans.correct ? ' correct' : ' wrong') : ''}`;
+      chip.title = `${rb.id}. ${rb.name}: ${rb.correctExit}. çıkış`;
+      chip.innerHTML = `
+        <span class="quiz-seq-idx">#${rb.id}</span>
+        <span class="quiz-seq-val">${rb.correctExit}</span>
+        ${ans && !ans.correct ? `<span class="quiz-seq-chosen">${ans.chosen}</span>` : ''}
+      `;
+      el.quizSummarySeq.appendChild(chip);
+    });
+
+    el.quizSummary.classList.remove('hidden');
+  }
+
   // Scrubber pointer events (touch + mouse)
   function scrubAtClientX(clientX) {
     if (!state.route) return;
     const rect = el.scrubber.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    jumpToDist(ratio * state.route.totalDistance, false);
+    const targetDist = ratio * state.route.totalDistance;
+
+    if (state.quizMode) {
+      clearTimeout(state.quizFeedbackTimer);
+      state.quizFeedbackTimer = null;
+      state.activeQuiz = null;
+      state.quizRevealUntilDist = 0;
+      state.quizSummaryShown = false;
+      state.lastQuizHudText = '';
+      el.quizCard.classList.add('hidden');
+      el.quizSummary.classList.add('hidden');
+      el.quizHudBar.classList.remove('hidden');
+
+      C.ROUNDABOUTS.forEach((rb) => {
+        if (rb.triggerDist > targetDist + 20) {
+          delete state.quizAnswered[rb.id];
+        }
+      });
+      renderScrubberMarkers();
+    }
+
+    jumpToDist(targetDist, false);
+    if (state.quizMode) updateQuizHud();
   }
 
   el.scrubber.addEventListener('pointerdown', (e) => {
@@ -441,8 +789,24 @@ import { createCar3DLayer } from './car3d.js?v=5';
   el.scrubber.addEventListener('pointercancel', () => { state.scrubbing = false; });
 
   // Button Events
-  el.btnPlay.onclick = () => setPlaying(!state.isPlaying);
+  el.btnPlay.onclick = () => {
+    if (state.activeQuiz) {
+      if (state.quizAnswered[state.activeQuiz.id]) resumeAfterQuiz();
+      else showToast('Önce kavşak çıkışını seç');
+      return;
+    }
+    setPlaying(!state.isPlaying);
+  };
   el.btnCam.onclick = cycleCameraMode;
+  el.btnQuiz.onclick = () => toggleQuizMode(!state.quizMode);
+  el.btnSkipNextRb.onclick = skipToNextRoundabout;
+  el.btnQuizContinue.onclick = resumeAfterQuiz;
+  el.btnCloseSummary.onclick = () => {
+    el.quizSummary.classList.add('hidden');
+    if (state.quizMode) el.quizHudBar.classList.remove('hidden');
+  };
+  el.btnExitQuiz.onclick = () => toggleQuizMode(false);
+  el.btnRetryQuiz.onclick = () => toggleQuizMode(true);
 
   el.btnStreetView.onclick = () => {
     if (!state.route) return;
@@ -501,8 +865,22 @@ import { createCar3DLayer } from './car3d.js?v=5';
   };
 
   window.addEventListener('keydown', (e) => {
+    if (state.activeQuiz && ['1', '2', '3', '4', '5'].includes(e.key)) {
+      const num = Number(e.key);
+      if (num <= state.activeQuiz.exitCount && !state.quizAnswered[state.activeQuiz.id]) {
+        e.preventDefault();
+        submitQuizAnswer(num);
+      }
+      return;
+    }
+
     if (e.code === 'Space') {
       e.preventDefault();
+      if (state.activeQuiz) {
+        if (state.quizAnswered[state.activeQuiz.id]) resumeAfterQuiz();
+        else showToast('Önce kavşak çıkışını seç');
+        return;
+      }
       setPlaying(!state.isPlaying);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
@@ -512,6 +890,8 @@ import { createCar3DLayer } from './car3d.js?v=5';
       jumpToDist(state.currentDist - 25, true);
     } else if (e.key.toLowerCase() === 'c') {
       cycleCameraMode();
+    } else if (e.key.toLowerCase() === 't') {
+      toggleQuizMode(!state.quizMode);
     } else if (e.key.toLowerCase() === 'v') {
       const s = C.sampleAtDistance(state.route, state.currentDist);
       C.openStreetView(s.lat, s.lon, s.heading);

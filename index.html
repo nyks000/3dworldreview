@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Ehliyet Rotası — 3D Drone Takip</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div id="map"></div>
@@ -17,6 +17,10 @@
         <strong id="hudDist">0.0</strong>
         <span id="hudTotal">/ 10.6 km</span>
       </div>
+      <button id="btnQuiz" class="icon-btn cam-btn quiz-toggle-btn panel-surface" title="Kavşak Test Modu (T)">
+        <span id="icoQuiz"></span>
+        <span id="quizBtnLabel">Test</span>
+      </button>
     </div>
 
     <div class="top-right-group">
@@ -47,6 +51,19 @@
     </button>
   </div>
 
+  <!-- Test Mode HUD Strip -->
+  <div id="quizHudBar" class="quiz-hud-bar panel-surface hidden">
+    <div class="quiz-hud-stats">
+      <strong id="quizHudStep" class="quiz-hud-step">0/9</strong>
+      <span id="quizHudScore" class="quiz-hud-score">0D 0Y</span>
+      <span id="quizHudNext" class="quiz-hud-next">Sonraki: 2.0 km</span>
+    </div>
+    <button id="btnSkipNextRb" class="quiz-skip-btn" title="Sonraki kavşağa git">
+      <span id="icoSkipNext"></span>
+      <span id="skipNextLabel">Kavşağa Git</span>
+    </button>
+  </div>
+
   <!-- Contextual Pin Alert Banner (Only visible < 110m from a pin) -->
   <div id="pinBanner" class="pin-banner panel-surface hidden">
     <div id="pinBannerIcon" class="pin-banner-icon"></div>
@@ -62,6 +79,24 @@
     <span id="icoLocate"></span>
     <span>Takibe Dön</span>
   </button>
+
+  <!-- Roundabout Quiz Card -->
+  <div id="quizCard" class="quiz-card panel-surface hidden">
+    <div class="quiz-card-top">
+      <span id="quizCardBadge" class="quiz-badge">Kavşak 1 / 9</span>
+      <span id="quizCardName" class="quiz-card-name"></span>
+      <span id="quizCardScore" class="quiz-hud-score">0D 0Y</span>
+    </div>
+    <div id="quizQuestion" class="quiz-question">Kaçıncı çıkıştan çıkıyoruz?</div>
+    <div id="quizOptions" class="quiz-options"></div>
+    <div id="quizFeedback" class="quiz-feedback hidden">
+      <div class="quiz-feedback-text">
+        <strong id="quizFeedbackTitle"></strong>
+        <span id="quizFeedbackHint"></span>
+      </div>
+      <button id="btnQuizContinue" class="quiz-continue-btn">Devam</button>
+    </div>
+  </div>
 
   <!-- Bottom Floating Control Dock -->
   <footer class="bottom-dock panel-surface">
@@ -100,12 +135,29 @@
     </div>
   </div>
 
+  <!-- Quiz Summary Modal -->
+  <div id="quizSummary" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Kavşak Testi Tamamlandı</h2>
+        <button id="btnCloseSummary" class="mini-icon-btn" title="Kapat"></button>
+      </div>
+      <div id="quizSummaryScore" class="quiz-summary-score">9 / 9 Doğru</div>
+      <div id="quizSummarySub" class="quiz-summary-sub">Konya parkuru 9 kavşak dizisi: 3-2-2-2-1-3-2-3-3</div>
+      <div id="quizSummarySeq" class="quiz-summary-seq"></div>
+      <div class="modal-actions">
+        <button id="btnExitQuiz" class="btn-flat">Testten Çık</button>
+        <button id="btnRetryQuiz" class="btn-flat primary">Tekrar Başlat</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
   <script src="route-data.js"></script>
-  <script src="shared.js?v=4"></script>
-  <script type="module" src="app.js?v=5"></script>
+  <script src="shared.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

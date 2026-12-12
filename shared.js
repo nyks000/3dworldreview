@@ -25,7 +25,10 @@
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     crosshair: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
     arrowLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
-    locate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>'
+    locate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>',
+    roundabout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="4.2"/><path d="M12 20v-4.8"/><path d="M15.4 8.5 19 5"/><path d="M15.5 5H19v3.5"/></svg>',
+    skipNext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 6 14 12 5 18 5 6" fill="currentColor" stroke="none"/><path d="M18 6v12"/></svg>',
+    rotateCcw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>'
   };
 
   // Custom matte geometric station sticker types
@@ -84,6 +87,19 @@
     drone: { id: 'drone', short: 'DRN', label: 'Drone',      pitch: 62, zoom: 17.5, lookAhead: 42 },
     top:   { id: 'top',   short: '2D',  label: 'Kuş Bakışı', pitch: 0,  zoom: 15.8, lookAhead: 0 }
   };
+
+  // Verified Konya exam route roundabouts (sequence: 3-2-2-2-1-3-2-3-3)
+  const ROUNDABOUTS = [
+    { id: 1, triggerDist: 2005, enterDist: 2044, exitDist: 2150, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 3, name: 'Kutbilcihan / Kahramanlar', hint: 'Kahramanlar Cd. (sola)' },
+    { id: 2, triggerDist: 2465, enterDist: 2500, exitDist: 2580, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kahramanlar Batı', hint: 'Kahramanlar Cd. (düz devam)' },
+    { id: 3, triggerDist: 3975, enterDist: 4011, exitDist: 4120, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kahramanlar Batı (Dönüş)', hint: 'Kahramanlar Cd. (düz devam)' },
+    { id: 4, triggerDist: 4430, enterDist: 4467, exitDist: 4560, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kutbilcihan / Kahramanlar', hint: 'Kahramanlar Cd. (düz devam)' },
+    { id: 5, triggerDist: 5690, enterDist: 5725, exitDist: 5810, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 1, name: 'Kahramanlar / Beyhekim', hint: 'Beyhekim Cd. (ilk sağ)' },
+    { id: 6, triggerDist: 6370, enterDist: 6404, exitDist: 6580, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 3, name: 'Beyhekim / A. Yesevi / S. Abdülhamid', hint: 'Beyhekim Cd. (5 kollu, 3. çıkış)' },
+    { id: 7, triggerDist: 7980, enterDist: 8013, exitDist: 8185, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 2, name: 'Beyhekim / A. Yesevi (Dönüş)', hint: 'Beyhekim Cd. (kuzey, 2. çıkış)' },
+    { id: 8, triggerDist: 8720, enterDist: 8753, exitDist: 8975, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 3, name: 'Beyhekim / Elmalı H. Yazır (Dönüş)', hint: 'Kahramanlar Cd. (sola)' },
+    { id: 9, triggerDist: 10120, enterDist: 10158, exitDist: 10275, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 3, name: 'Kahramanlar / Kutbilcihan (Son)', hint: 'Kutbilcihan Cd. (bitişe)' }
+  ];
 
   function getStationType(typeId) {
     return STATION_TYPES[typeId] || STATION_TYPES.note;
@@ -392,19 +408,59 @@
     );
   }
 
-  function updateRouteProgress(map, progressRatio) {
+  function updateRouteProgress(map, progressRatio, options = {}) {
     if (!map.getLayer('route-remaining')) return;
+    const { hideAhead = false, revealUntilRatio = 0, revealColor = '#f59e0b' } = options;
+
+    if (map.getLayer('route-casing')) {
+      map.setLayoutProperty('route-casing', 'visibility', hideAhead ? 'none' : 'visible');
+    }
+
     const r = Math.max(0, Math.min(1, progressRatio || 0));
     let grad;
-    if (r <= 0.002) {
-      grad = ['interpolate', ['linear'], ['line-progress'], 0, '#f59e0b', 1, '#f59e0b'];
-    } else if (r >= 0.998) {
-      grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', 1, '#38bdf8'];
+
+    if (!hideAhead) {
+      if (r <= 0.002) {
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, '#f59e0b', 1, '#f59e0b'];
+      } else if (r >= 0.998) {
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', 1, '#38bdf8'];
+      } else {
+        const p1 = Math.max(0.0005, r - 0.001);
+        const p2 = Math.min(0.9995, r + 0.001);
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', p1, '#38bdf8', p2, '#f59e0b', 1, '#f59e0b'];
+      }
     } else {
-      const p1 = Math.max(0.0005, r - 0.001);
-      const p2 = Math.min(0.9995, r + 0.001);
-      grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', p1, '#38bdf8', p2, '#f59e0b', 1, '#f59e0b'];
+      const T = 'rgba(0,0,0,0)';
+      const rev = Math.max(r, Math.max(0, Math.min(1, revealUntilRatio || 0)));
+      if (rev <= 0.002) {
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, T, 1, T];
+      } else if (r <= 0.002) {
+        if (rev >= 0.998) {
+          grad = ['interpolate', ['linear'], ['line-progress'], 0, revealColor, 1, revealColor];
+        } else {
+          const e1 = Math.max(0.0005, rev - 0.001);
+          const e2 = Math.min(0.9995, e1 + 0.002);
+          grad = ['interpolate', ['linear'], ['line-progress'], 0, revealColor, e1, revealColor, e2, T, 1, T];
+        }
+      } else if (r >= 0.998) {
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', 1, '#38bdf8'];
+      } else if (rev <= r + 0.003) {
+        const p1 = Math.max(0.0005, r - 0.001);
+        const p2 = Math.min(0.9995, r + 0.001);
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', p1, '#38bdf8', p2, T, 1, T];
+      } else if (rev >= 0.998) {
+        const p1 = Math.max(0.0005, r - 0.001);
+        const p2 = Math.min(0.9995, r + 0.001);
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', p1, '#38bdf8', p2, revealColor, 1, revealColor];
+      } else {
+        const p1 = Math.max(0.0005, r - 0.001);
+        const p2 = Math.min(0.996, Math.max(p1 + 0.001, r + 0.001));
+        const p3 = Math.min(0.998, Math.max(p2 + 0.001, rev - 0.001));
+        const p4 = Math.min(0.9995, p3 + 0.0015);
+        grad = ['interpolate', ['linear'], ['line-progress'], 0, '#38bdf8', p1, '#38bdf8', p2, revealColor, p3, revealColor, p4, T, 1, T];
+      }
     }
+
     map.setPaintProperty('route-remaining', 'line-gradient', grad);
   }
 
@@ -625,6 +681,7 @@
     ICONS,
     STATION_TYPES,
     CAMERA_PRESETS,
+    ROUNDABOUTS,
     getStationType,
     renderPinStickerSvg,
     renderStationBadgeSvg,
