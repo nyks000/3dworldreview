@@ -16,6 +16,8 @@
       ".firebaserc",
       "firestore.rules",
       "firestore.indexes.json",
+      "GEMINI.md",
+      "docs/**",
       "**/.*",
       "**/node_modules/**"
     ],
