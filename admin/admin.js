@@ -140,7 +140,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
   });
 
   map.on('move', () => {
-    if (!state.isPlaying || !state.followCamera) syncPinVisibility();
+    syncPinVisibility();
   });
 
   map.on('click', (e) => {
@@ -285,16 +285,9 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     }
   }
 
-  function syncPinVisibility(sample = null) {
-    if (!map || !state.route || !state.pinRecords.length) return;
-    const s = sample || C.sampleAtDistance(state.route, state.currentDist);
-    C.updatePinMarkersVisibility(map, state.pinRecords, {
-      currentDist: state.currentDist,
-      followCamera: state.followCamera,
-      isAdminPaused: !state.isPlaying,
-      carLat: s ? s.lat : null,
-      carLon: s ? s.lon : null
-    });
+  function syncPinVisibility() {
+    if (!map || !state.pinRecords.length) return;
+    C.updatePinMarkersVisibility(map, state.pinRecords);
   }
 
   function renderPins() {
@@ -352,7 +345,12 @@ import { createCar3DLayer } from '../car3d.js?v=5';
         mEl.classList.remove('popup-open');
       });
 
-      const marker = new maplibregl.Marker({ element: mEl, anchor: 'bottom' })
+      const marker = new maplibregl.Marker({
+        element: mEl,
+        anchor: 'bottom',
+        pitchAlignment: 'viewport',
+        rotationAlignment: 'viewport'
+      })
         .setLngLat([pin.lon, pin.lat])
         .setPopup(popup)
         .addTo(map);
@@ -362,10 +360,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
         marker,
         el: mEl,
         labelEl: mEl.querySelector('.pin-map-label'),
-        lastCulled: null,
-        lastDimmed: null,
-        lastLabelHidden: null,
-        lastNear: null
+        lastLabelHidden: null
       });
     });
 
@@ -687,7 +682,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       el.scrubberFill.style.width = `${pct}%`;
       el.scrubberThumb.style.left = `${pct}%`;
     }
-    syncPinVisibility(sample);
+    syncPinVisibility();
   }
 
   function setPlaying(play) {

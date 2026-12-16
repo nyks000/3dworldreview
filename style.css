@@ -1223,27 +1223,24 @@ body.quiz-hud-visible .pin-banner {
 }
 
 .pin-sticker-marker {
-  position: relative;
   cursor: pointer;
+  width: 30px;
+  height: 35px;
+}
+
+.pin-inner {
+  position: relative;
+  display: block;
   transform-origin: bottom center;
-  transition: transform 0.14s ease, opacity 0.18s ease;
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
 }
 
-.pin-sticker-marker.pin-culled {
-  display: none !important;
-}
-
-.pin-sticker-marker.pin-dimmed {
-  opacity: 0.42;
+.pin-inner:hover {
+  transform: scale(1.08);
 }
 
 .pin-map-label.label-culled {
   display: none !important;
-}
-
-.pin-sticker-marker:hover {
-  transform: scale(1.12);
 }
 
 .pin-map-label {
@@ -1252,7 +1249,7 @@ body.quiz-hud-visible .pin-banner {
   left: 50%;
   transform: translateX(-50%);
   background: rgba(13, 16, 22, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-left: 3px solid var(--pin-accent, #f8fafc);
   border-radius: 6px;
   padding: 3px 8px 3px 7px;
@@ -1260,7 +1257,6 @@ body.quiz-hud-visible .pin-banner {
   pointer-events: auto;
   z-index: 2;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .pin-map-label::after {
@@ -1296,11 +1292,6 @@ body.quiz-hud-visible .pin-banner {
   text-overflow: ellipsis;
   line-height: 1.2;
   margin-top: 1px;
-}
-
-.pin-sticker-marker.is-near .pin-map-label {
-  border-color: rgba(255, 255, 255, 0.72);
-  transform: translateX(-50%) scale(1.06);
 }
 
 .pin-sticker-marker.popup-open .pin-map-label,
@@ -1640,7 +1631,7 @@ body.hide-map-labels .pin-map-label {
     background: rgba(17, 19, 24, 0.94);
   }
   .car-marker svg,
-  .pin-sticker-marker {
+  .pin-inner {
     filter: none;
   }
   .pin-map-label {

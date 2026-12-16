@@ -169,61 +169,22 @@
     document.body.classList.toggle('hide-map-labels', !on);
   }
 
-  function updatePinMarkersVisibility(map, pinRecords, ctx = {}) {
+  function updatePinMarkersVisibility(map, pinRecords) {
     if (!map || !Array.isArray(pinRecords) || !pinRecords.length) return;
-    const currentDist = Number(ctx.currentDist) || 0;
-    const followCamera = ctx.followCamera !== false;
-    const isAdminPaused = Boolean(ctx.isAdminPaused);
-
     const pitch = map.getPitch();
     const zoom = map.getZoom();
     const center = map.getCenter();
-    const isTilted = pitch >= 20;
-
-    const useCarRef = followCamera && !isAdminPaused && ctx.carLat != null && ctx.carLon != null;
-    const refLat = useCarRef ? ctx.carLat : center.lat;
-    const refLon = useCarRef ? ctx.carLon : center.lng;
 
     for (let i = 0; i < pinRecords.length; i++) {
       const rec = pinRecords[i];
       const pin = rec.pin;
-      const dGeo = haversineMeters(refLat, refLon, pin.lat, pin.lon);
-      const dRoute = pin.dist - currentDist;
+      const dCenter = haversineMeters(center.lat, center.lng, pin.lat, pin.lon);
+      const isFarHorizon = pitch >= 45 && zoom >= 16.5 && dCenter > 900;
+      const labelHidden = pin.showOnMap === false || isFarHorizon;
 
-      const culled = isTilted ? dGeo > 450 : false;
-      const dimmed = !culled && isTilted && followCamera && !isAdminPaused
-        ? (dRoute < -45 || dRoute > 340)
-        : false;
-
-      let labelHidden = false;
-      if (pin.showOnMap === false || culled) {
-        labelHidden = true;
-      } else if (followCamera && !isAdminPaused) {
-        const maxAhead = isTilted ? 250 : 320;
-        labelHidden = !(dRoute >= -35 && dRoute <= maxAhead && dGeo <= maxAhead);
-      } else if (isTilted) {
-        labelHidden = dGeo > 260;
-      } else {
-        labelHidden = zoom < 15.0;
-      }
-
-      const isNear = !labelHidden && followCamera && !isAdminPaused && dRoute >= -15 && dRoute <= 110;
-
-      if (rec.lastCulled !== culled) {
-        rec.lastCulled = culled;
-        rec.el.classList.toggle('pin-culled', culled);
-      }
-      if (rec.lastDimmed !== dimmed) {
-        rec.lastDimmed = dimmed;
-        rec.el.classList.toggle('pin-dimmed', dimmed);
-      }
       if (rec.labelEl && rec.lastLabelHidden !== labelHidden) {
         rec.lastLabelHidden = labelHidden;
         rec.labelEl.classList.toggle('label-culled', labelHidden);
-      }
-      if (rec.lastNear !== isNear) {
-        rec.lastNear = isNear;
-        rec.el.classList.toggle('is-near', isNear);
       }
     }
   }
@@ -235,7 +196,7 @@
   function renderPinStickerSvg(typeId, size = 32) {
     const st = getStationType(typeId);
     return `
-      <svg width="${size}" height="${Math.round(size * 1.18)}" viewBox="0 0 24 28" xmlns="http://www.w3.org/2000/svg">
+      <svg style="display:block;" width="${size}" height="${Math.round(size * 1.18)}" viewBox="0 0 24 28" xmlns="http://www.w3.org/2000/svg">
         <path d="M12 27s-9.5-7.4-9.5-15A9.5 9.5 0 1 1 21.5 12C21.5 19.6 12 27 12 27Z" fill="${st.color}" stroke="#f8fafc" stroke-width="1.5"/>
         ${st.glyph}
       </svg>`;
@@ -252,6 +213,7 @@
 
   function renderPinMarkerHtml(pin, size = 30) {
     const st = getStationType(pin.type);
+    const h = Math.round(size * 1.18);
     const labelHtml =
       pin.showOnMap !== false
         ? `<div class="pin-map-label" style="--pin-accent:${st.color}">
@@ -259,7 +221,7 @@
             ${pin.note ? `<span class="pin-map-label-note">${escapeHtml(pin.note)}</span>` : ''}
           </div>`
         : '';
-    return `${labelHtml}${renderPinStickerSvg(pin.type, size)}`;
+    return `<div class="pin-inner" style="width:${size}px;height:${h}px;">${labelHtml}${renderPinStickerSvg(pin.type, size)}</div>`;
   }
 
   // --- Geo & Interpolation Math ---

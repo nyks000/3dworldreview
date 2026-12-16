@@ -152,7 +152,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
   });
 
   map.on('move', () => {
-    if (!state.followCamera) syncPinVisibility();
+    syncPinVisibility();
   });
 
   map.on('load', () => {
@@ -272,16 +272,9 @@ import { createCar3DLayer } from './car3d.js?v=5';
     }
   }
 
-  function syncPinVisibility(sample = null) {
-    if (!map || !state.route || !state.pinRecords.length) return;
-    const s = sample || C.sampleAtDistance(state.route, state.currentDist);
-    C.updatePinMarkersVisibility(map, state.pinRecords, {
-      currentDist: state.currentDist,
-      followCamera: state.followCamera,
-      isAdminPaused: false,
-      carLat: s ? s.lat : null,
-      carLon: s ? s.lon : null
-    });
+  function syncPinVisibility() {
+    if (!map || !state.pinRecords.length) return;
+    C.updatePinMarkersVisibility(map, state.pinRecords);
   }
 
   function renderPins() {
@@ -329,7 +322,12 @@ import { createCar3DLayer } from './car3d.js?v=5';
         mEl.classList.remove('popup-open');
       });
 
-      const marker = new maplibregl.Marker({ element: mEl, anchor: 'bottom' })
+      const marker = new maplibregl.Marker({
+        element: mEl,
+        anchor: 'bottom',
+        pitchAlignment: 'viewport',
+        rotationAlignment: 'viewport'
+      })
         .setLngLat([pin.lon, pin.lat])
         .setPopup(popup)
         .addTo(map);
@@ -339,10 +337,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
         marker,
         el: mEl,
         labelEl: mEl.querySelector('.pin-map-label'),
-        lastCulled: null,
-        lastDimmed: null,
-        lastLabelHidden: null,
-        lastNear: null
+        lastLabelHidden: null
       });
     });
 
@@ -606,7 +601,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
     }
 
     const nearPin = state.pins.find((p) => p.dist >= sample.dist - 15 && p.dist - sample.dist <= 110);
-    syncPinVisibility(sample);
+    syncPinVisibility();
     if (nearPin) {
       const d = Math.max(0, Math.round(nearPin.dist - sample.dist));
       const dText = d === 0 ? 'Şimdi' : `${d} m`;
