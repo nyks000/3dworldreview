@@ -1,7 +1,7 @@
 # 3dworldreview (Ehliyet Rota 3D) — Proje Anayasası (`GEMINI.md`)
 
 ## 1. Proje Kimliği
-- **Vizyon:** Konya direksiyon sınavı parkurunu (10,55 km / 724 GPS noktası) 3D drone bakışıyla araba takip ederek gösteren, hocanın `/admin` üzerinden canlı pinleyip not bırakabildiği ve ileride 81 ildeki sürücü kurslarına B2B ürün olarak satılabilecek web uygulaması.
+- **Vizyon:** Konya direksiyon sınavı parkurlarını (1. Rota: 10,55 km / 724 nokta ve 2. Rota: 10,78 km / 750 nokta) 3D drone bakışıyla araba takip ederek gösteren, hocanın `/admin` üzerinden canlı pinleyip not bırakabildiği ve harita üzerinde kalıcı not etiketleri sunan web uygulaması.
 - **Canlı Adresler (Firebase Hosting):**
   - Öğrenci Görünümü: `https://ehliyet-3dworldreview.web.app`
   - Hoca Paneli (Şifreli): `https://ehliyet-3dworldreview.web.app/admin`

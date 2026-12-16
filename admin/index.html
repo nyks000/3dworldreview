@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Hoca Paneli — İstasyon Pinleme</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="../style.css?v=5" />
+  <link rel="stylesheet" href="../style.css?v=8" />
 </head>
 <body>
   <div id="map"></div>
@@ -30,8 +30,12 @@
     <div class="top-left-group">
       <a href="../" class="admin-badge-pill panel-surface" title="Öğrenci görünümüne dön">
         <span id="icoBack"></span>
-        <span>Hoca Paneli</span>
+        <span>Hoca<span class="hide-xs"> Paneli</span></span>
       </a>
+      <div id="routeSwitch" class="route-switch panel-surface" role="tablist" aria-label="Rota Seçimi">
+        <button type="button" class="route-tab active" data-route="route1">1. Rota</button>
+        <button type="button" class="route-tab" data-route="route2">2. Rota</button>
+      </div>
     </div>
 
     <div class="top-right-group">
@@ -66,6 +70,10 @@
     </button>
 
     <div class="menu-section-label">Görünüm & Oturum</div>
+    <div id="toggleMapLabels" class="menu-switch-row on">
+      <span>Harita Notları</span>
+      <span class="switch-track"></span>
+    </div>
     <button id="btnStreetView" class="menu-action-btn">
       <span id="icoSv"></span>
       <span>Sokak Görünümünü Aç</span>
@@ -153,6 +161,20 @@
         <textarea id="pinNoteInput" rows="3" placeholder="Örn: Sağ aynayı 3. dubaya eşitle, tam sağ kır..."></textarea>
       </div>
 
+      <div class="field">
+        <label>Güzergâh</label>
+        <div id="pinRouteGroup" class="seg-control seg-3">
+          <button type="button" class="seg-btn active" data-route="all">Her İkisi</button>
+          <button type="button" class="seg-btn" data-route="route1">1. Rota</button>
+          <button type="button" class="seg-btn" data-route="route2">2. Rota</button>
+        </div>
+      </div>
+
+      <div id="pinShowOnMapToggle" class="menu-switch-row on modal-switch-row">
+        <span>Haritada yazı olarak göster</span>
+        <span class="switch-track"></span>
+      </div>
+
       <div id="pinCoordMeta" class="coord-meta"></div>
 
       <div class="modal-actions">
@@ -166,8 +188,8 @@
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
-  <script src="../route-data.js"></script>
-  <script src="../shared.js?v=5"></script>
-  <script type="module" src="admin.js?v=5"></script>
+  <script src="../route-data.js?v=8"></script>
+  <script src="../shared.js?v=8"></script>
+  <script type="module" src="admin.js?v=8"></script>
 </body>
 </html>

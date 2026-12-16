@@ -43,6 +43,7 @@ export function subscribePins(onData, onError) {
       const list = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
+        const rawRouteId = d.routeId;
         list.push({
           id: docSnap.id,
           type: d.type || 'note',
@@ -50,7 +51,10 @@ export function subscribePins(onData, onError) {
           note: d.note || '',
           lat: Number(d.lat),
           lon: Number(d.lon),
-          dist: Number(d.dist) || 0
+          dist: Number(d.dist) || 0,
+          routeId: rawRouteId === 'route1' || rawRouteId === 'route2' || rawRouteId === 'all' ? rawRouteId : 'all',
+          hasExplicitRouteId: Boolean(rawRouteId),
+          showOnMap: typeof d.showOnMap === 'boolean' ? d.showOnMap : true
         });
       });
       onData(list);
@@ -63,6 +67,7 @@ export function subscribePins(onData, onError) {
 
 export async function savePin(pin) {
   const docRef = pin.id ? doc(pinsCol, pin.id) : doc(pinsCol);
+  const routeId = pin.routeId === 'route1' || pin.routeId === 'route2' || pin.routeId === 'all' ? pin.routeId : 'all';
   const payload = {
     type: String(pin.type || 'note'),
     title: String(pin.title).trim().slice(0, 100),
@@ -70,6 +75,8 @@ export async function savePin(pin) {
     lat: Number(pin.lat),
     lon: Number(pin.lon),
     dist: Number(pin.dist) || 0,
+    routeId,
+    showOnMap: pin.showOnMap !== false,
     updatedAt: serverTimestamp()
   };
   await setDoc(docRef, payload);
@@ -85,6 +92,7 @@ export async function importPinsBatch(pins) {
   for (const p of pins) {
     if (!p || !p.title || typeof p.lat !== 'number' || typeof p.lon !== 'number') continue;
     const docRef = p.id ? doc(pinsCol, String(p.id)) : doc(pinsCol);
+    const routeId = p.routeId === 'route1' || p.routeId === 'route2' || p.routeId === 'all' ? p.routeId : 'all';
     batch.set(docRef, {
       type: String(p.type || 'note'),
       title: String(p.title).trim().slice(0, 100),
@@ -92,6 +100,8 @@ export async function importPinsBatch(pins) {
       lat: Number(p.lat),
       lon: Number(p.lon),
       dist: Number(p.dist) || 0,
+      routeId,
+      showOnMap: p.showOnMap !== false,
       updatedAt: serverTimestamp()
     });
   }

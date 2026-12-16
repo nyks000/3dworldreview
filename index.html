@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Ehliyet Rotası — 3D Drone Takip</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <div id="map"></div>
@@ -13,9 +13,9 @@
   <!-- Top Bar -->
   <header class="top-bar">
     <div class="top-left-group">
-      <div class="dist-pill panel-surface">
-        <strong id="hudDist">0.0</strong>
-        <span id="hudTotal">/ 10.6 km</span>
+      <div id="routeSwitch" class="route-switch panel-surface" role="tablist" aria-label="Rota Seçimi">
+        <button type="button" class="route-tab active" data-route="route1">1. Rota</button>
+        <button type="button" class="route-tab" data-route="route2">2. Rota</button>
       </div>
       <button id="btnQuiz" class="icon-btn cam-btn quiz-toggle-btn panel-surface" title="Kavşak Test Modu (T)">
         <span id="icoQuiz"></span>
@@ -35,6 +35,11 @@
 
   <!-- Layers & Options Popover -->
   <div id="menuPopover" class="menu-popover panel-surface hidden">
+    <div id="toggleMapLabels" class="menu-switch-row on">
+      <span>Harita Notları</span>
+      <span class="switch-track"></span>
+    </div>
+
     <div id="toggleBuildings" class="menu-switch-row on">
       <span>3D Binalar</span>
       <span class="switch-track"></span>
@@ -100,11 +105,17 @@
 
   <!-- Bottom Floating Control Dock -->
   <footer class="bottom-dock panel-surface">
-    <div id="scrubber" class="scrubber" role="slider" aria-label="Rota ilerlemesi">
-      <div class="scrubber-track">
-        <div id="scrubberFill" class="scrubber-fill"></div>
-        <div id="scrubberPins" class="scrubber-pins"></div>
-        <div id="scrubberThumb" class="scrubber-thumb"></div>
+    <div class="scrubber-row">
+      <div id="scrubber" class="scrubber" role="slider" aria-label="Rota ilerlemesi">
+        <div class="scrubber-track">
+          <div id="scrubberFill" class="scrubber-fill"></div>
+          <div id="scrubberPins" class="scrubber-pins"></div>
+          <div id="scrubberThumb" class="scrubber-thumb"></div>
+        </div>
+      </div>
+      <div class="scrubber-dist">
+        <strong id="hudDist">0.0</strong>
+        <span id="hudTotal">/ 10.6 km</span>
       </div>
     </div>
 
@@ -156,8 +167,8 @@
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
-  <script src="route-data.js"></script>
-  <script src="shared.js?v=5"></script>
-  <script type="module" src="app.js?v=6"></script>
+  <script src="route-data.js?v=8"></script>
+  <script src="shared.js?v=8"></script>
+  <script type="module" src="app.js?v=8"></script>
 </body>
 </html>

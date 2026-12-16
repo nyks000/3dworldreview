@@ -1,5 +1,5 @@
 # 3dworldreview (Ehliyet Rota 3D) — Notlar (Source of Truth)
-Son güncelleme: 12.12.2026
+Son güncelleme: 16.12.2026
 
 > Proje anayasası ve çalışma kuralları için kök dizindeki [GEMINI.md](../GEMINI.md) dosyasına bak.
 
@@ -14,6 +14,7 @@ Son güncelleme: 12.12.2026
 | **Faz 3** | **Firebase Altyapısı (`ehliyet-3dworldreview`):** Firebase Hosting + Cloud Firestore Standard (`europe-west3`) + tek şifreli `/admin` Auth kapısı + `firestore-rules-author` ile sıkı şema doğrulamalı `firestore.rules` + **`Çıkmaz Sokak` (`deadend`)** istasyon tipi + önbellek (`no-cache` + `?v=`) düzeltmesi | ✅ Tamamlandı |
 | **Faz 4** | **Mobil 60 FPS Performans Paketi:** Mobilde tek uydu katmanı, varsayılan kapalı 3D arazi, `pixelRatio <= 1.5`, `antialias: false`, blur/drop-shadow kaldırma, GPU `line-gradient` rota boyama ve boşta sıfır redraw | ✅ Tamamlandı |
 | **Faz 5** | **Overture Maps 3D Mahalle Binaları + Three.js 3D Animasyonlu Araba:** `2026-11-18.0/buildings.pmtiles` tüm mahalle binaları + güneş yönlü aydınlatma + zoom-adaptive ölçekli, tekerlek/direksiyon animasyonlu, konum halkalı ve mavi yön oklu Three.js 3D araba (`car3d.js`) | ✅ Tamamlandı |
+| **Faz 6** | **Kavşak Çıkış Testi (`322213233`) + Çift Rota (`1. Rota` / `2. Rota`) + GTA/RDR2 Tarzı Harita Notları:** Üst çubuktan tek tıkla rota geçişi (`route1` 10,55 km / `route2` 10,78 km, her rotaya özel 9 kavşak dizisi: `3-2-2-2-1-3-2-3-3` ve `2-1-2-2-1-3-2-3-3`), ortak/rotaya özel Firestore pin kapsamı (`routeId`, `showOnMap`) ve harita üzerinde sürekli görünen açılır/kapanır etiketler | ✅ Tamamlandı |
 
 ---
 
@@ -27,7 +28,8 @@ Son güncelleme: 12.12.2026
   - Hosting: https://console.firebase.google.com/project/ehliyet-3dworldreview/hosting/sites
 - **Temizlik Notu:** Firebase Console'da ilk yarım kalan denemeden kalan içi boş **`rota-3dworldreview`** projesi duruyor; istenirse Console -> Project settings -> Delete project ile güvenle silinebilir (asıl çalışan proje **`ehliyet-3dworldreview`**).
 - **Firestore Veri Modeli (`pins/{pinId}`):**
-  - Alanlar: `{ type, title, note, lat, lon, dist, updatedAt }`
+  - Zorunlu alanlar: `{ type, title, note, lat, lon, dist, updatedAt }`
+  - İsteğe bağlı alanlar (eski belgelerle uyumlu): `routeId` (`'all' | 'route1' | 'route2'`, varsayılan `'all'`), `showOnMap` (`bool`, varsayılan `true`).
   - İzin verilen `type` değerleri (`8` adet): `parallel` (Paralel Park), `lpark` (L Park), `reverse` (25m Geri), `brake` (Ani Fren), `hill` (Yokuş Kalkış), `deadend` (Çıkmaz Sokak), `caution` (Dikkat), `note` (Not).
   - Kurallar: Herkes okuyabilir (`allow read: if true`), yazma/silme sadece `UID == dld6pFtATJd0XL3SSz7d70hvUG82` ile sınırlıdır.
 
@@ -41,7 +43,7 @@ Son güncelleme: 12.12.2026
 | [shared.js](../shared.js) | Ortak MapLibre 3D harita fabrikası, Overture Maps `pmtiles` katmanları, GPU `line-gradient` rota ilerlemesi, jeodezik hesaplar, SVG ikon/sticker kütüphanesi, Google Earth `gx:Tour` KML üreticisi |
 | [car3d.js](../car3d.js) | Three.js `CustomLayerInterface` 3D animasyonlu araba: zoom-adaptive ölçek, beyaz konum halkası, mavi yön oku, dönen ön tekerlekler, viraj yatması, fren lambaları |
 | [firebase-client.js](../firebase-client.js) | Firebase Auth + Firestore `onSnapshot` canlı abonelik ve CRUD sarmalayıcısı (şifre içermez) |
-| [route-data.js](../route-data.js) | Konya direksiyon parkuru (`724` nokta, `10552.54 m`, `2` KML duraklaması) |
+| [route-data.js](../route-data.js) | Konya direksiyon 1. ve 2. rota verileri (`route1`: `724` nokta / `10552.54 m`, `route2`: `750` nokta / `10778.49 m`) |
 | [style.css](../style.css) | Mobil-öncelikli (`360px+`), sıfır emoji/neon mat koyu arayüz stilleri |
 | [firestore.rules](../firestore.rules) & [firestore.indexes.json](../firestore.indexes.json) | `firestore-rules-author` tarafından üretilen güvenlik kuralları ve indeksler |
 | [firebase.json](../firebase.json) & [.firebaserc](../.firebaserc) | Firebase proje bağlaması, Hosting `trailingSlash: true`, `no-cache` başlıkları, Auth sağlayıcı ayarı |

@@ -7,16 +7,22 @@ import { createCar3DLayer } from '../car3d.js?v=5';
   const C = window.RotaCore;
 
   const state = {
+    activeRouteId: C.getInitialRouteId(),
     route: null,
+    allPins: [],
     pins: [],
+    endpointMarkers: [],
     unsubPins: null,
     isAdmin: false,
     currentDist: 0,
     isPlaying: false,
     cameraMode: 'drone',
+    showMapLabels: C.getMapLabelsPref(),
     followCamera: true,
     mapPinMode: false,
     selectedType: 'parallel',
+    pinRouteScope: 'all',
+    pinShowOnMap: true,
     editingPinId: null,
     pendingPoint: null,
     camState: { lon: 32.4745, lat: 37.9627, bearing: 0, pitch: 62, zoom: 17.5 },
@@ -38,6 +44,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     authError: document.getElementById('authError'),
     btnLogin: document.getElementById('btnLogin'),
     icoBack: document.getElementById('icoBack'),
+    routeSwitch: document.getElementById('routeSwitch'),
     btnMapPin: document.getElementById('btnMapPin'),
     icoCrosshair: document.getElementById('icoCrosshair'),
     btnPinHere: document.getElementById('btnPinHere'),
@@ -51,6 +58,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     importPinsInput: document.getElementById('importPinsInput'),
     btnGoogleEarth: document.getElementById('btnGoogleEarth'),
     icoEarth: document.getElementById('icoEarth'),
+    toggleMapLabels: document.getElementById('toggleMapLabels'),
     btnStreetView: document.getElementById('btnStreetView'),
     icoSv: document.getElementById('icoSv'),
     btnLogout: document.getElementById('btnLogout'),
@@ -81,6 +89,8 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     stickerGrid: document.getElementById('stickerGrid'),
     pinTitleInput: document.getElementById('pinTitleInput'),
     pinNoteInput: document.getElementById('pinNoteInput'),
+    pinRouteGroup: document.getElementById('pinRouteGroup'),
+    pinShowOnMapToggle: document.getElementById('pinShowOnMapToggle'),
     pinCoordMeta: document.getElementById('pinCoordMeta'),
     btnCancelPin: document.getElementById('btnCancelPin'),
     btnSavePin: document.getElementById('btnSavePin'),
@@ -105,6 +115,16 @@ import { createCar3DLayer } from '../car3d.js?v=5';
   el.btnCloseModal.innerHTML = C.ICONS.close;
 
   buildStickerGrid();
+  el.toggleMapLabels.classList.toggle('on', state.showMapLabels);
+  C.setMapLabelsPref(state.showMapLabels);
+  syncRouteSwitchUI();
+
+  function syncRouteSwitchUI() {
+    if (!el.routeSwitch) return;
+    el.routeSwitch.querySelectorAll('.route-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.route === state.activeRouteId);
+    });
+  }
 
   const map = C.createDroneMap('map');
 
@@ -135,7 +155,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       state.car3d = null;
       state.carMarker = C.createCarMarker(map, [32.4745, 37.9627]);
     }
-    initRoute(window.DEFAULT_ROUTE);
+    initRoute(C.getRouteById(state.activeRouteId));
     renderStops();
     requestAnimationFrame(tick);
   });
@@ -150,7 +170,8 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       if (!state.unsubPins) {
         state.unsubPins = FB.subscribePins(
           (pins) => {
-            state.pins = pins;
+            state.allPins = pins;
+            state.pins = C.resolvePinsForRoute(state.allPins, state.activeRouteId, state.route);
             renderPins();
           },
           () => showToast('Veritabanı bağlantısı kurulamadı.')
@@ -162,6 +183,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
         state.unsubPins();
         state.unsubPins = null;
       }
+      state.allPins = [];
       state.pins = [];
       renderPins();
     }
@@ -187,6 +209,8 @@ import { createCar3DLayer } from '../car3d.js?v=5';
   function initRoute(routeData) {
     state.route = routeData;
     state.currentDist = 0;
+    state.lastHudDistStr = '';
+    state.lastPct = -1;
     el.hudTotal.textContent = `/ ${(routeData.totalDistance / 1000).toFixed(1)} km`;
 
     const coords = routeData.points.map((p) => [p.lon, p.lat]);
@@ -195,15 +219,37 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       geometry: { type: 'LineString', coordinates: coords }
     });
 
+    state.endpointMarkers.forEach((m) => m.remove());
+    state.endpointMarkers = [];
     const p0 = routeData.points[0];
     const pN = routeData.points[routeData.points.length - 1];
-    C.createEndpointMarker(map, 'A', 'start', [p0.lon, p0.lat]);
-    C.createEndpointMarker(map, 'B', 'end', [pN.lon, pN.lat]);
+    state.endpointMarkers.push(
+      C.createEndpointMarker(map, 'A', 'start', [p0.lon, p0.lat]),
+      C.createEndpointMarker(map, 'B', 'end', [pN.lon, pN.lat])
+    );
+
+    if (state.allPins.length) {
+      state.pins = C.resolvePinsForRoute(state.allPins, state.activeRouteId, state.route);
+      renderPins();
+    }
 
     const s0 = C.sampleAtDistance(state.route, 0);
     applyCarAndCamera(s0, 1, true);
     updateHUD(s0);
     updateCompletedLine(true);
+  }
+
+  function selectRoute(routeId) {
+    const nextId = routeId === 'route2' ? 'route2' : 'route1';
+    if (nextId === state.activeRouteId && state.route) return;
+    state.activeRouteId = nextId;
+    C.saveSelectedRouteId(nextId);
+    syncRouteSwitchUI();
+    setPlaying(false);
+    const routeData = C.getRouteById(nextId);
+    initRoute(routeData);
+    renderStops();
+    showToast(`${routeData.label || (nextId === 'route2' ? '2. Rota' : '1. Rota')} seçildi`);
   }
 
   function buildStickerGrid() {
@@ -251,7 +297,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
 
       const mEl = document.createElement('div');
       mEl.className = 'pin-sticker-marker';
-      mEl.innerHTML = C.renderPinStickerSvg(pin.type, 30);
+      mEl.innerHTML = C.renderPinMarkerHtml(pin, 30);
 
       const popupHtml = `
         <div class="popup-head">
@@ -268,6 +314,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
 
       const popup = new maplibregl.Popup({ offset: 18 }).setHTML(popupHtml);
       popup.on('open', () => {
+        mEl.classList.add('popup-open');
         const root = popup.getElement();
         root.querySelector('[data-act="go"]').onclick = () => {
           jumpToDist(Math.max(0, pin.dist - 35));
@@ -281,6 +328,9 @@ import { createCar3DLayer } from '../car3d.js?v=5';
           popup.remove();
           await handleDeletePin(pin.id);
         };
+      });
+      popup.on('close', () => {
+        mEl.classList.remove('popup-open');
       });
 
       const marker = new maplibregl.Marker({ element: mEl, anchor: 'bottom' })
@@ -302,6 +352,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     el.pinsList.innerHTML = '';
     state.pins.forEach((pin) => {
       const st = C.getStationType(pin.type);
+      const routeTag = pin.routeId === 'route1' ? '1. Rota' : pin.routeId === 'route2' ? '2. Rota' : '';
       const row = document.createElement('div');
       row.className = 'station-row';
       row.innerHTML = `
@@ -309,7 +360,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
         <div class="station-row-main">
           <div class="station-row-top">
             <span class="station-row-title">${C.escapeHtml(pin.title)}</span>
-            <span class="station-row-dist">${(pin.dist / 1000).toFixed(2)} km</span>
+            <span class="station-row-dist">${routeTag ? `${routeTag} • ` : ''}${(pin.dist / 1000).toFixed(2)} km</span>
           </div>
           <div class="station-row-note">${C.escapeHtml(pin.note || st.label)}</div>
         </div>
@@ -373,16 +424,36 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     });
   }
 
+  function syncPinModalFields() {
+    el.pinRouteGroup.querySelectorAll('.seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.route === state.pinRouteScope);
+    });
+    el.pinShowOnMapToggle.classList.toggle('on', state.pinShowOnMap);
+  }
+
+  function detectDefaultRouteScope(lat, lon) {
+    const r1 = C.getRouteById('route1');
+    const r2 = C.getRouteById('route2');
+    if (r1 && r2) {
+      const d1 = C.findNearestOnRoute(r1, lat, lon).offsetMeters;
+      const d2 = C.findNearestOnRoute(r2, lat, lon).offsetMeters;
+      if (d1 <= 45 && d2 <= 45) return 'all';
+    }
+    return state.activeRouteId;
+  }
+
   function openPinModal(pointInfo, existingPin = null) {
     if (!state.isAdmin) return;
     setPlaying(false);
     if (existingPin) {
       state.editingPinId = existingPin.id;
-      state.pendingPoint = { lat: existingPin.lat, lon: existingPin.lon, dist: existingPin.dist };
+      state.pendingPoint = { lat: existingPin.lat, lon: existingPin.lon, dist: existingPin.rawDist ?? existingPin.dist };
       el.modalTitle.textContent = 'Pini Düzenle';
       selectStickerType(existingPin.type || 'note', false);
       el.pinTitleInput.value = existingPin.title;
       el.pinNoteInput.value = existingPin.note || '';
+      state.pinRouteScope = existingPin.hasExplicitRouteId ? existingPin.routeId : 'all';
+      state.pinShowOnMap = existingPin.showOnMap !== false;
     } else {
       state.editingPinId = null;
       state.pendingPoint = pointInfo;
@@ -391,8 +462,11 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       selectStickerType(initialType, false);
       el.pinTitleInput.value = pointInfo.prefillTitle || C.getStationType(initialType).label;
       el.pinNoteInput.value = pointInfo.prefillNote || '';
+      state.pinRouteScope = detectDefaultRouteScope(pointInfo.lat, pointInfo.lon);
+      state.pinShowOnMap = true;
     }
 
+    syncPinModalFields();
     el.pinCoordMeta.textContent = `Konum: ${state.pendingPoint.lat.toFixed(5)}, ${state.pendingPoint.lon.toFixed(5)} • ${(state.pendingPoint.dist / 1000).toFixed(2)} km`;
     el.pinModal.classList.remove('hidden');
     el.pinTitleInput.focus();
@@ -422,7 +496,9 @@ import { createCar3DLayer } from '../car3d.js?v=5';
         note,
         lat: Number(state.pendingPoint.lat.toFixed(7)),
         lon: Number(state.pendingPoint.lon.toFixed(7)),
-        dist: Number(state.pendingPoint.dist.toFixed(2))
+        dist: Number(state.pendingPoint.dist.toFixed(2)),
+        routeId: state.pinRouteScope,
+        showOnMap: state.pinShowOnMap
       });
       showToast(state.editingPinId ? 'Pin güncellendi.' : 'Pin canlı yayınlandı.');
       closePinModal();
@@ -640,6 +716,32 @@ import { createCar3DLayer } from '../car3d.js?v=5';
   el.scrubber.addEventListener('pointercancel', () => { state.scrubbing = false; });
 
   // Actions
+  if (el.routeSwitch) {
+    el.routeSwitch.addEventListener('click', (e) => {
+      const btn = e.target.closest('.route-tab');
+      if (!btn || !btn.dataset.route) return;
+      selectRoute(btn.dataset.route);
+    });
+  }
+
+  el.pinRouteGroup.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.route) return;
+    state.pinRouteScope = btn.dataset.route;
+    syncPinModalFields();
+  });
+
+  el.pinShowOnMapToggle.onclick = () => {
+    state.pinShowOnMap = !state.pinShowOnMap;
+    syncPinModalFields();
+  };
+
+  el.toggleMapLabels.onclick = () => {
+    state.showMapLabels = !state.showMapLabels;
+    el.toggleMapLabels.classList.toggle('on', state.showMapLabels);
+    C.setMapLabelsPref(state.showMapLabels);
+  };
+
   el.btnPlay.onclick = () => setPlaying(!state.isPlaying);
   el.btnCam.onclick = cycleCameraMode;
   el.btnMapPin.onclick = () => {
@@ -652,7 +754,8 @@ import { createCar3DLayer } from '../car3d.js?v=5';
   };
 
   el.btnDownloadPins.onclick = () => {
-    const json = JSON.stringify(state.pins, null, 2) + '\n';
+    const list = state.allPins.length ? state.allPins : state.pins;
+    const json = JSON.stringify(list, null, 2) + '\n';
     C.triggerDownload('pins-yedek.json', json, 'application/json');
     el.adminMenuPopover.classList.add('hidden');
     showToast('Yedek indirildi.');
@@ -692,7 +795,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
   };
 
   el.btnGoogleEarth.onclick = () => {
-    C.downloadGoogleEarthTour(state.route, state.pins);
+    C.downloadGoogleEarthTour(state.route, state.pins, state.activeRouteId);
     el.adminMenuPopover.classList.add('hidden');
     showToast('Google Earth turu indirildi (.kml)');
   };

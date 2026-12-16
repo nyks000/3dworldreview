@@ -2,6 +2,8 @@
   'use strict';
 
   const STORAGE_KEY = 'rota_pins_static_cache_v2';
+  const ROUTE_PREF_KEY = 'rota_selected_id';
+  const MAP_LABELS_PREF_KEY = 'rota_show_map_labels';
   const IS_MOBILE = window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
   const DEG2RAD = Math.PI / 180;
   const RAD2DEG = 180 / Math.PI;
@@ -88,18 +90,84 @@
     top:   { id: 'top',   short: '2D',  label: 'Kuş Bakışı', pitch: 0,  zoom: 15.8, lookAhead: 0 }
   };
 
-  // Verified Konya exam route roundabouts (sequence: 3-2-2-2-1-3-2-3-3)
-  const ROUNDABOUTS = [
-    { id: 1, triggerDist: 2005, enterDist: 2044, exitDist: 2150, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 3, name: 'Kutbilcihan / Kahramanlar', hint: 'Kahramanlar Cd. (sola)' },
-    { id: 2, triggerDist: 2465, enterDist: 2500, exitDist: 2580, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kahramanlar Batı', hint: 'Kahramanlar Cd. (düz devam)' },
-    { id: 3, triggerDist: 3975, enterDist: 4011, exitDist: 4120, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kahramanlar Batı (Dönüş)', hint: 'Kahramanlar Cd. (düz devam)' },
-    { id: 4, triggerDist: 4430, enterDist: 4467, exitDist: 4560, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kutbilcihan / Kahramanlar', hint: 'Kahramanlar Cd. (düz devam)' },
-    { id: 5, triggerDist: 5690, enterDist: 5725, exitDist: 5810, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 1, name: 'Kahramanlar / Beyhekim', hint: 'Beyhekim Cd. (ilk sağ)' },
-    { id: 6, triggerDist: 6370, enterDist: 6404, exitDist: 6580, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 3, name: 'Beyhekim / A. Yesevi / S. Abdülhamid', hint: 'Beyhekim Cd. (5 kollu, 3. çıkış)' },
-    { id: 7, triggerDist: 7980, enterDist: 8013, exitDist: 8185, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 2, name: 'Beyhekim / A. Yesevi (Dönüş)', hint: 'Beyhekim Cd. (kuzey, 2. çıkış)' },
-    { id: 8, triggerDist: 8720, enterDist: 8753, exitDist: 8975, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 3, name: 'Beyhekim / Elmalı H. Yazır (Dönüş)', hint: 'Kahramanlar Cd. (sola)' },
-    { id: 9, triggerDist: 10120, enterDist: 10158, exitDist: 10275, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 3, name: 'Kahramanlar / Kutbilcihan (Son)', hint: 'Kutbilcihan Cd. (bitişe)' }
-  ];
+  // Verified Konya exam route roundabouts per route
+  const ROUNDABOUTS_BY_ROUTE = {
+    route1: [
+      { id: 1, triggerDist: 2005, enterDist: 2044, exitDist: 2150, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 3, name: 'Kutbilcihan / Kahramanlar', hint: 'Kahramanlar Cd. (sola)' },
+      { id: 2, triggerDist: 2465, enterDist: 2500, exitDist: 2580, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kahramanlar Batı', hint: 'Kahramanlar Cd. (düz devam)' },
+      { id: 3, triggerDist: 3975, enterDist: 4011, exitDist: 4120, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kahramanlar Batı (Dönüş)', hint: 'Kahramanlar Cd. (düz devam)' },
+      { id: 4, triggerDist: 4430, enterDist: 4467, exitDist: 4560, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kutbilcihan / Kahramanlar', hint: 'Kahramanlar Cd. (düz devam)' },
+      { id: 5, triggerDist: 5690, enterDist: 5725, exitDist: 5810, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 1, name: 'Kahramanlar / Beyhekim', hint: 'Beyhekim Cd. (ilk sağ)' },
+      { id: 6, triggerDist: 6370, enterDist: 6404, exitDist: 6580, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 3, name: 'Beyhekim / A. Yesevi / S. Abdülhamid', hint: 'Beyhekim Cd. (5 kollu, 3. çıkış)' },
+      { id: 7, triggerDist: 7980, enterDist: 8013, exitDist: 8185, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 2, name: 'Beyhekim / A. Yesevi (Dönüş)', hint: 'Beyhekim Cd. (kuzey, 2. çıkış)' },
+      { id: 8, triggerDist: 8720, enterDist: 8753, exitDist: 8975, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 3, name: 'Beyhekim / Elmalı H. Yazır (Dönüş)', hint: 'Kahramanlar Cd. (sola)' },
+      { id: 9, triggerDist: 10120, enterDist: 10158, exitDist: 10275, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 3, name: 'Kahramanlar / Kutbilcihan (Son)', hint: 'Kutbilcihan Cd. (bitişe)' }
+    ],
+    route2: [
+      { id: 1, triggerDist: 2010, enterDist: 2048, exitDist: 2155, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kutbilcihan / Kahramanlar', hint: 'Kutbilcihan Cd. (düz devam)' },
+      { id: 2, triggerDist: 2733, enterDist: 2771, exitDist: 2850, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 1, name: 'Kahramanlar Batı', hint: 'Kahramanlar Cd. (ilk sağ)' },
+      { id: 3, triggerDist: 4252, enterDist: 4290, exitDist: 4380, centerLat: 37.965087, centerLon: 32.469453, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kahramanlar Batı (Dönüş)', hint: 'Kahramanlar Cd. (düz devam)' },
+      { id: 4, triggerDist: 4685, enterDist: 4723, exitDist: 4830, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 2, name: 'Kutbilcihan / Kahramanlar', hint: 'Kahramanlar Cd. (düz devam)' },
+      { id: 5, triggerDist: 5956, enterDist: 5994, exitDist: 6105, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 1, name: 'Kahramanlar / Beyhekim', hint: 'Beyhekim Cd. (ilk sağ)' },
+      { id: 6, triggerDist: 6648, enterDist: 6686, exitDist: 6875, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 3, name: 'Beyhekim / A. Yesevi / S. Abdülhamid', hint: 'Beyhekim Cd. (5 kollu, 3. çıkış)' },
+      { id: 7, triggerDist: 8247, enterDist: 8285, exitDist: 8470, centerLat: 37.958904, centerLon: 32.484706, isLarge: true,  exitCount: 5, correctExit: 2, name: 'Beyhekim / A. Yesevi (Dönüş)', hint: 'Beyhekim Cd. (kuzey, 2. çıkış)' },
+      { id: 8, triggerDist: 8984, enterDist: 9022, exitDist: 9260, centerLat: 37.964968, centerLon: 32.487735, isLarge: true,  exitCount: 4, correctExit: 3, name: 'Beyhekim / Elmalı H. Yazır (Dönüş)', hint: 'Kahramanlar Cd. (sola)' },
+      { id: 9, triggerDist: 10394, enterDist: 10432, exitDist: 10555, centerLat: 37.965956, centerLon: 32.474160, isLarge: false, exitCount: 4, correctExit: 3, name: 'Kahramanlar / Kutbilcihan (Son)', hint: 'Kutbilcihan Cd. (bitişe)' }
+    ]
+  };
+  const ROUNDABOUTS = ROUNDABOUTS_BY_ROUTE.route1;
+
+  function getRoundabouts(routeId = 'route1') {
+    return ROUNDABOUTS_BY_ROUTE[routeId] || ROUNDABOUTS_BY_ROUTE.route1;
+  }
+
+  function getRouteById(routeId = 'route1') {
+    if (window.ROUTES && window.ROUTES[routeId]) return window.ROUTES[routeId];
+    return window.DEFAULT_ROUTE;
+  }
+
+  function getInitialRouteId() {
+    try {
+      const q = new URLSearchParams(window.location.search).get('rota');
+      if (q === '2' || q === 'route2') return 'route2';
+      if (q === '1' || q === 'route1') return 'route1';
+      const saved = localStorage.getItem(ROUTE_PREF_KEY);
+      if (saved === 'route1' || saved === 'route2') return saved;
+    } catch {
+      // Ignore storage or URL errors
+    }
+    return 'route1';
+  }
+
+  function saveSelectedRouteId(routeId) {
+    const id = routeId === 'route2' ? 'route2' : 'route1';
+    try {
+      localStorage.setItem(ROUTE_PREF_KEY, id);
+      const url = new URL(window.location.href);
+      url.searchParams.set('rota', id === 'route2' ? '2' : '1');
+      window.history.replaceState(null, '', url.toString());
+    } catch {
+      // Ignore storage or history errors
+    }
+  }
+
+  function getMapLabelsPref() {
+    try {
+      return localStorage.getItem(MAP_LABELS_PREF_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  }
+
+  function setMapLabelsPref(enabled) {
+    const on = Boolean(enabled);
+    try {
+      localStorage.setItem(MAP_LABELS_PREF_KEY, on ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    document.body.classList.toggle('hide-map-labels', !on);
+  }
 
   function getStationType(typeId) {
     return STATION_TYPES[typeId] || STATION_TYPES.note;
@@ -121,6 +189,18 @@
         <rect x="1.5" y="1.5" width="21" height="21" rx="6.5" fill="${st.color}"/>
         ${st.glyph}
       </svg>`;
+  }
+
+  function renderPinMarkerHtml(pin, size = 30) {
+    const st = getStationType(pin.type);
+    const labelHtml =
+      pin.showOnMap !== false
+        ? `<div class="pin-map-label" style="--pin-accent:${st.color}">
+            <span class="pin-map-label-title">${escapeHtml(pin.title)}</span>
+            ${pin.note ? `<span class="pin-map-label-note">${escapeHtml(pin.note)}</span>` : ''}
+          </div>`
+        : '';
+    return `${labelHtml}${renderPinStickerSvg(pin.type, size)}`;
   }
 
   // --- Geo & Interpolation Math ---
@@ -223,8 +303,8 @@
     return { lat, lon, alt, speedKmh, heading, dist: clamped, index: lo };
   }
 
-  function findNearestDistOnRoute(route, lat, lon) {
-    const pts = route.points;
+  function findNearestOnRoute(route, lat, lon) {
+    const pts = (route && route.points) || [];
     let bestDist = Infinity;
     let bestRouteDist = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -234,7 +314,11 @@
         bestRouteDist = pts[i].dist;
       }
     }
-    return bestRouteDist;
+    return { dist: bestRouteDist, offsetMeters: bestDist };
+  }
+
+  function findNearestDistOnRoute(route, lat, lon) {
+    return findNearestOnRoute(route, lat, lon).dist;
   }
 
   // --- MapLibre 3D Drone Map Factory ---
@@ -555,9 +639,48 @@
         note: p.note ? String(p.note) : '',
         lat: Number(p.lat),
         lon: Number(p.lon),
-        dist: typeof p.dist === 'number' ? Number(p.dist) : 0
+        dist: typeof p.dist === 'number' ? Number(p.dist) : 0,
+        routeId: p.routeId === 'route1' || p.routeId === 'route2' || p.routeId === 'all' ? p.routeId : 'all',
+        hasExplicitRouteId: Boolean(p.hasExplicitRouteId || p.routeId),
+        showOnMap: typeof p.showOnMap === 'boolean' ? p.showOnMap : true
       }))
       .sort((a, b) => a.dist - b.dist);
+  }
+
+  function resolvePinsForRoute(allPins, routeId, routeData) {
+    if (!Array.isArray(allPins) || !routeData) return [];
+    const targetRouteId = routeId === 'route2' ? 'route2' : 'route1';
+    const out = [];
+
+    for (const pin of allPins) {
+      if (!pin || typeof pin.lat !== 'number' || typeof pin.lon !== 'number' || !pin.title) continue;
+      const rId = pin.routeId === 'route1' || pin.routeId === 'route2' || pin.routeId === 'all' ? pin.routeId : 'all';
+      if (rId !== 'all' && rId !== targetRouteId) continue;
+
+      const nearest = findNearestOnRoute(routeData, pin.lat, pin.lon);
+      if (!pin.hasExplicitRouteId && nearest.offsetMeters > 75) continue;
+
+      let effectiveDist = Number(nearest.dist.toFixed(2));
+      const rawDist = typeof pin.dist === 'number' ? Number(pin.dist) : 0;
+      if (rId === targetRouteId) {
+        effectiveDist = rawDist;
+      } else if (rawDist >= 0 && rawDist <= routeData.totalDistance) {
+        const ptAtSaved = rawPointAtDistance(routeData, rawDist);
+        if (haversineMeters(ptAtSaved.lat, ptAtSaved.lon, pin.lat, pin.lon) <= 30) {
+          effectiveDist = rawDist;
+        }
+      }
+
+      out.push({
+        ...pin,
+        routeId: rId,
+        showOnMap: typeof pin.showOnMap === 'boolean' ? pin.showOnMap : true,
+        rawDist,
+        dist: effectiveDist
+      });
+    }
+
+    return out.sort((a, b) => a.dist - b.dist);
   }
 
   // --- Street View Deep Link ---
@@ -576,8 +699,10 @@
       .replace(/'/g, '&apos;');
   }
 
-  function downloadGoogleEarthTour(route, pins = []) {
+  function downloadGoogleEarthTour(route, pins = [], routeId = 'route1') {
     if (!route || !route.points || route.points.length < 2) return;
+    const routeLabel = route.label || (routeId === 'route2' ? '2. Rota' : '1. Rota');
+    const fileSlug = routeId === 'route2' ? '2-rota' : '1-rota';
 
     const total = route.totalDistance;
     const step = 28; // sample every ~28m for smooth flight
@@ -630,7 +755,7 @@
     const kml = `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
   <Document>
-    <name>${escapeXml(route.name || 'Ehliyet Rotası')} - Drone Turu</name>
+    <name>${escapeXml(`Ehliyet ${routeLabel}`)} - Drone Turu</name>
     <Style id="routeStyle">
       <LineStyle>
         <color>ff0b9ef5</color>
@@ -654,7 +779,7 @@
 </kml>
 `;
 
-    triggerDownload('ehliyet-drone-turu.kml', kml, 'application/vnd.google-earth.kml+xml');
+    triggerDownload(`ehliyet-${fileSlug}-drone-turu.kml`, kml, 'application/vnd.google-earth.kml+xml');
   }
 
   function triggerDownload(filename, content, mimeType) {
@@ -682,9 +807,17 @@
     STATION_TYPES,
     CAMERA_PRESETS,
     ROUNDABOUTS,
+    ROUNDABOUTS_BY_ROUTE,
+    getRoundabouts,
+    getRouteById,
+    getInitialRouteId,
+    saveSelectedRouteId,
+    getMapLabelsPref,
+    setMapLabelsPref,
     getStationType,
     renderPinStickerSvg,
     renderStationBadgeSvg,
+    renderPinMarkerHtml,
     haversineMeters,
     computeBearing,
     normalizeDeltaAngle,
@@ -692,6 +825,7 @@
     offsetLatLon,
     rawPointAtDistance,
     sampleAtDistance,
+    findNearestOnRoute,
     findNearestDistOnRoute,
     createDroneMap,
     setupRouteLayers,
@@ -704,6 +838,7 @@
     loadLocalCachedPins,
     saveLocalCachedPins,
     normalizePins,
+    resolvePinsForRoute,
     openStreetView,
     downloadGoogleEarthTour,
     triggerDownload,

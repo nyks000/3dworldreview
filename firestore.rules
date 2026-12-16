@@ -18,6 +18,8 @@ rules_version = '2';
 //   - lon: number (required, int or float, range -180..180)
 //   - dist: number (required, int or float, range 0..100000)
 //   - updatedAt: timestamp (required, e.g. serverTimestamp())
+//   - routeId: string (optional, enum: 'all' | 'route1' | 'route2')
+//   - showOnMap: bool (optional)
 //
 // ===============================================================
 
@@ -73,17 +75,25 @@ service cloud.firestore {
         pinType in ['parallel', 'lpark', 'reverse', 'brake', 'hill', 'deadend', 'caution', 'note'];
     }
 
+    function isValidRouteId(routeId) {
+      return routeId is string &&
+        routeId in ['all', 'route1', 'route2'];
+    }
+
     function isValidPin(data) {
-      let allowedKeys = ['type', 'title', 'note', 'lat', 'lon', 'dist', 'updatedAt'];
+      let requiredKeys = ['type', 'title', 'note', 'lat', 'lon', 'dist', 'updatedAt'];
+      let allowedKeys = ['type', 'title', 'note', 'lat', 'lon', 'dist', 'updatedAt', 'routeId', 'showOnMap'];
       return hasOnlyAllowedFields(allowedKeys) &&
-        hasRequiredFields(allowedKeys) &&
+        hasRequiredFields(requiredKeys) &&
         isValidPinType(data.type) &&
         validStringLength(data, 'title', 1, 100) &&
         validStringLength(data, 'note', 0, 500) &&
         isValidNumberRange(data.lat, -90, 90) &&
         isValidNumberRange(data.lon, -180, 180) &&
         isValidNumberRange(data.dist, 0, 100000) &&
-        data.updatedAt is timestamp;
+        data.updatedAt is timestamp &&
+        (!('routeId' in data) || isValidRouteId(data.routeId)) &&
+        (!('showOnMap' in data) || data.showOnMap is bool);
     }
 
     // ===============================================================

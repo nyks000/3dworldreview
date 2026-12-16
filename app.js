@@ -7,12 +7,16 @@ import { createCar3DLayer } from './car3d.js?v=5';
   const C = window.RotaCore;
 
   const state = {
+    activeRouteId: C.getInitialRouteId(),
     route: null,
+    allPins: [],
     pins: [],
+    endpointMarkers: [],
     currentDist: 0,
     isPlaying: false,
     speedMultiplier: 1,
     cameraMode: 'drone',
+    showMapLabels: C.getMapLabelsPref(),
     showBuildings: true,
     showTerrain: !C.IS_MOBILE,
     followCamera: true,
@@ -23,6 +27,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
     lastPct: -1,
     lastBannerPinId: null,
     lastBannerDistText: '',
+    nearMarkerPinId: null,
     lastCarDist: null,
     car3d: null,
     carMarker: null,
@@ -39,6 +44,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
   };
 
   const el = {
+    routeSwitch: document.getElementById('routeSwitch'),
     hudDist: document.getElementById('hudDist'),
     hudTotal: document.getElementById('hudTotal'),
     btnCam: document.getElementById('btnCam'),
@@ -47,6 +53,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
     btnStreetView: document.getElementById('btnStreetView'),
     btnMenu: document.getElementById('btnMenu'),
     menuPopover: document.getElementById('menuPopover'),
+    toggleMapLabels: document.getElementById('toggleMapLabels'),
     toggleBuildings: document.getElementById('toggleBuildings'),
     toggleTerrain: document.getElementById('toggleTerrain'),
     btnGoogleEarth: document.getElementById('btnGoogleEarth'),
@@ -112,6 +119,25 @@ import { createCar3DLayer } from './car3d.js?v=5';
   el.icoSkipNext.innerHTML = C.ICONS.skipNext;
   el.btnCloseSummary.innerHTML = C.ICONS.close;
   el.toggleTerrain.classList.toggle('on', state.showTerrain);
+  el.toggleMapLabels.classList.toggle('on', state.showMapLabels);
+  C.setMapLabelsPref(state.showMapLabels);
+  syncRouteSwitchUI();
+
+  function getActiveRoundabouts() {
+    return C.getRoundabouts(state.activeRouteId);
+  }
+
+  function syncRouteSwitchUI() {
+    if (!el.routeSwitch) return;
+    el.routeSwitch.querySelectorAll('.route-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.route === state.activeRouteId);
+    });
+  }
+
+  function syncQuizHudBodyClass() {
+    const vis = Boolean(state.quizMode && !state.activeQuiz && !el.quizHudBar.classList.contains('hidden'));
+    document.body.classList.toggle('quiz-hud-visible', vis);
+  }
 
   const map = C.createDroneMap('map');
 
@@ -134,14 +160,16 @@ import { createCar3DLayer } from './car3d.js?v=5';
       state.car3d = null;
       state.carMarker = C.createCarMarker(map, [32.4745, 37.9627]);
     }
-    initRoute(window.DEFAULT_ROUTE);
+    initRoute(C.getRouteById(state.activeRouteId));
     FB.subscribePins(
       (pins) => {
-        state.pins = pins;
+        state.allPins = pins;
+        state.pins = C.resolvePinsForRoute(state.allPins, state.activeRouteId, state.route);
         renderPins();
       },
       async () => {
-        state.pins = await C.loadPins('./pins.json');
+        state.allPins = await C.loadPins('./pins.json');
+        state.pins = C.resolvePinsForRoute(state.allPins, state.activeRouteId, state.route);
         renderPins();
       }
     );
@@ -152,6 +180,12 @@ import { createCar3DLayer } from './car3d.js?v=5';
   function initRoute(routeData) {
     state.route = routeData;
     state.currentDist = 0;
+    state.lastHudDistStr = '';
+    state.lastPct = -1;
+    state.lastBannerPinId = null;
+    state.lastBannerDistText = '';
+    state.nearMarkerPinId = null;
+    el.pinBanner.classList.add('hidden');
     el.hudTotal.textContent = `/ ${(routeData.totalDistance / 1000).toFixed(1)} km`;
 
     const coords = routeData.points.map((p) => [p.lon, p.lat]);
@@ -160,15 +194,54 @@ import { createCar3DLayer } from './car3d.js?v=5';
       geometry: { type: 'LineString', coordinates: coords }
     });
 
+    state.endpointMarkers.forEach((m) => m.remove());
+    state.endpointMarkers = [];
     const p0 = routeData.points[0];
     const pN = routeData.points[routeData.points.length - 1];
-    C.createEndpointMarker(map, 'A', 'start', [p0.lon, p0.lat]);
-    C.createEndpointMarker(map, 'B', 'end', [pN.lon, pN.lat]);
+    state.endpointMarkers.push(
+      C.createEndpointMarker(map, 'A', 'start', [p0.lon, p0.lat]),
+      C.createEndpointMarker(map, 'B', 'end', [pN.lon, pN.lat])
+    );
+
+    if (state.allPins.length) {
+      state.pins = C.resolvePinsForRoute(state.allPins, state.activeRouteId, state.route);
+      renderPins();
+    }
 
     const s0 = C.sampleAtDistance(state.route, 0);
     applyCarAndCamera(s0, 1, true);
     updateHUD(s0);
     updateCompletedLine(true);
+  }
+
+  function selectRoute(routeId, autoPlay = true) {
+    const nextId = routeId === 'route2' ? 'route2' : 'route1';
+    if (nextId === state.activeRouteId && state.route) return;
+    state.activeRouteId = nextId;
+    C.saveSelectedRouteId(nextId);
+    syncRouteSwitchUI();
+
+    clearTimeout(state.quizFeedbackTimer);
+    state.quizFeedbackTimer = null;
+    state.activeQuiz = null;
+    state.quizAnswered = {};
+    state.quizRevealUntilDist = 0;
+    state.quizRevealColor = '#f59e0b';
+    state.quizSummaryShown = false;
+    state.lastQuizHudText = '';
+    el.quizCard.classList.add('hidden');
+    el.quizSummary.classList.add('hidden');
+    el.quizHudBar.classList.toggle('hidden', !state.quizMode);
+    syncQuizHudBodyClass();
+
+    const routeData = C.getRouteById(nextId);
+    initRoute(routeData);
+    renderScrubberMarkers();
+    if (state.quizMode) {
+      updateQuizHud();
+    }
+    setPlaying(autoPlay);
+    showToast(`${routeData.label || (nextId === 'route2' ? '2. Rota' : '1. Rota')} seçildi`);
   }
 
   function renderScrubberMarkers() {
@@ -185,7 +258,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
     });
 
     if (state.quizMode) {
-      C.ROUNDABOUTS.forEach((rb) => {
+      getActiveRoundabouts().forEach((rb) => {
         const dot = document.createElement('span');
         const ans = state.quizAnswered[rb.id];
         dot.className = `scrubber-rb-dot${ans ? (ans.correct ? ' correct' : ' wrong') : ''}`;
@@ -204,10 +277,11 @@ import { createCar3DLayer } from './car3d.js?v=5';
     state.pins.forEach((pin) => {
       const st = C.getStationType(pin.type);
 
-      // Map sticker marker
+      // Map sticker marker (+ optional GTA/RDR2 floating callout label)
       const mEl = document.createElement('div');
       mEl.className = 'pin-sticker-marker';
-      mEl.innerHTML = C.renderPinStickerSvg(pin.type, 30);
+      mEl.dataset.pinId = pin.id;
+      mEl.innerHTML = C.renderPinMarkerHtml(pin, 30);
 
       const popupHtml = `
         <div class="popup-head">
@@ -223,6 +297,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
 
       const popup = new maplibregl.Popup({ offset: 18 }).setHTML(popupHtml);
       popup.on('open', () => {
+        mEl.classList.add('popup-open');
         const root = popup.getElement();
         root.querySelector('[data-act="go"]').onclick = () => {
           jumpToDist(Math.max(0, pin.dist - 35));
@@ -232,6 +307,9 @@ import { createCar3DLayer } from './car3d.js?v=5';
           const s = C.sampleAtDistance(state.route, pin.dist);
           C.openStreetView(pin.lat, pin.lon, s ? s.heading : 0);
         };
+      });
+      popup.on('close', () => {
+        mEl.classList.remove('popup-open');
       });
 
       const marker = new maplibregl.Marker({ element: mEl, anchor: 'bottom' })
@@ -359,7 +437,8 @@ import { createCar3DLayer } from './car3d.js?v=5';
         state.currentDist += (effKmh / 3.6) * state.speedMultiplier * dt;
 
         if (state.quizMode && !state.activeQuiz) {
-          const triggerRb = C.ROUNDABOUTS.find((rb) => {
+          const rbs = getActiveRoundabouts();
+          const triggerRb = rbs.find((rb) => {
             if (state.quizAnswered[rb.id]) return false;
             return (
               (prevDist < rb.triggerDist && state.currentDist >= rb.triggerDist) ||
@@ -395,8 +474,9 @@ import { createCar3DLayer } from './car3d.js?v=5';
         updateCompletedLine(false);
 
         if (state.quizMode && !state.activeQuiz && !state.quizSummaryShown) {
-          const allAnswered = Object.keys(state.quizAnswered).length === C.ROUNDABOUTS.length;
-          const lastRb = C.ROUNDABOUTS[C.ROUNDABOUTS.length - 1];
+          const rbs = getActiveRoundabouts();
+          const allAnswered = Object.keys(state.quizAnswered).length === rbs.length;
+          const lastRb = rbs[rbs.length - 1];
           if (allAnswered && (state.currentDist >= lastRb.exitDist + 25 || state.currentDist >= state.route.totalDistance)) {
             state.quizSummaryShown = true;
             setPlaying(false);
@@ -497,6 +577,14 @@ import { createCar3DLayer } from './car3d.js?v=5';
     }
 
     const nearPin = state.pins.find((p) => p.dist >= sample.dist - 15 && p.dist - sample.dist <= 110);
+    const nextNearId = nearPin ? nearPin.id : null;
+    if (nextNearId !== state.nearMarkerPinId) {
+      state.nearMarkerPinId = nextNearId;
+      state.pinMarkers.forEach((m) => {
+        const mEl = m.getElement();
+        if (mEl) mEl.classList.toggle('is-near', mEl.dataset.pinId === nextNearId);
+      });
+    }
     if (nearPin) {
       const d = Math.max(0, Math.round(nearPin.dist - sample.dist));
       const dText = d === 0 ? 'Şimdi' : `${d} m`;
@@ -551,15 +639,17 @@ import { createCar3DLayer } from './car3d.js?v=5';
 
   // --- Kavşak Test Modu ---
   function getQuizStats() {
+    const rbs = getActiveRoundabouts();
     const entries = Object.values(state.quizAnswered);
     const correct = entries.filter((a) => a.correct).length;
     const wrong = entries.length - correct;
-    return { total: C.ROUNDABOUTS.length, answered: entries.length, correct, wrong };
+    return { total: rbs.length, answered: entries.length, correct, wrong };
   }
 
   function getNextUnansweredRoundabout() {
-    const ahead = C.ROUNDABOUTS.find((rb) => !state.quizAnswered[rb.id] && rb.triggerDist >= state.currentDist - 5);
-    return ahead || C.ROUNDABOUTS.find((rb) => !state.quizAnswered[rb.id]) || null;
+    const rbs = getActiveRoundabouts();
+    const ahead = rbs.find((rb) => !state.quizAnswered[rb.id] && rb.triggerDist >= state.currentDist - 5);
+    return ahead || rbs.find((rb) => !state.quizAnswered[rb.id]) || null;
   }
 
   function updateQuizHud() {
@@ -596,6 +686,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
     el.quizCard.classList.add('hidden');
     el.quizSummary.classList.add('hidden');
     el.quizHudBar.classList.toggle('hidden', !enable);
+    syncQuizHudBodyClass();
 
     renderScrubberMarkers();
 
@@ -621,11 +712,13 @@ import { createCar3DLayer } from './car3d.js?v=5';
     el.pinBanner.classList.add('hidden');
     state.lastBannerPinId = null;
     el.quizHudBar.classList.add('hidden');
+    syncQuizHudBodyClass();
 
     setPlaying(false);
 
+    const rbs = getActiveRoundabouts();
     const st = getQuizStats();
-    el.quizCardBadge.textContent = `Kavşak ${rb.id} / ${C.ROUNDABOUTS.length}`;
+    el.quizCardBadge.textContent = `Kavşak ${rb.id} / ${rbs.length}`;
     el.quizCardName.textContent = rb.name;
     el.quizCardScore.textContent = `${st.correct}D ${st.wrong}Y`;
     el.quizQuestion.textContent = 'Kaçıncı çıkıştan çıkıyoruz?';
@@ -695,6 +788,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
       state.lastQuizHudText = '';
       updateQuizHud();
     }
+    syncQuizHudBodyClass();
     setPlaying(true);
   }
 
@@ -722,16 +816,19 @@ import { createCar3DLayer } from './car3d.js?v=5';
 
     el.quizCard.classList.add('hidden');
     el.quizHudBar.classList.add('hidden');
+    syncQuizHudBodyClass();
 
+    const rbs = getActiveRoundabouts();
+    const seqStr = (state.route && state.route.quizSeqLabel) || '3-2-2-2-1-3-2-3-3';
     const st = getQuizStats();
     el.quizSummaryScore.textContent = `${st.correct} / ${st.total} Doğru`;
     el.quizSummarySub.textContent =
       st.wrong === 0
-        ? 'Tüm kavşaklar hatasız (3-2-2-2-1-3-2-3-3).'
-        : `${st.wrong} kavşakta hata yapıldı. Doğru dizi: 3-2-2-2-1-3-2-3-3`;
+        ? `Tüm kavşaklar hatasız (${seqStr}).`
+        : `${st.wrong} kavşakta hata yapıldı. Doğru dizi: ${seqStr}`;
 
     el.quizSummarySeq.innerHTML = '';
-    C.ROUNDABOUTS.forEach((rb) => {
+    rbs.forEach((rb) => {
       const ans = state.quizAnswered[rb.id];
       const chip = document.createElement('div');
       chip.className = `quiz-seq-chip${ans ? (ans.correct ? ' correct' : ' wrong') : ''}`;
@@ -764,8 +861,9 @@ import { createCar3DLayer } from './car3d.js?v=5';
       el.quizCard.classList.add('hidden');
       el.quizSummary.classList.add('hidden');
       el.quizHudBar.classList.remove('hidden');
+      syncQuizHudBodyClass();
 
-      C.ROUNDABOUTS.forEach((rb) => {
+      getActiveRoundabouts().forEach((rb) => {
         if (rb.triggerDist > targetDist + 20) {
           delete state.quizAnswered[rb.id];
         }
@@ -789,6 +887,14 @@ import { createCar3DLayer } from './car3d.js?v=5';
   el.scrubber.addEventListener('pointercancel', () => { state.scrubbing = false; });
 
   // Button Events
+  if (el.routeSwitch) {
+    el.routeSwitch.addEventListener('click', (e) => {
+      const btn = e.target.closest('.route-tab');
+      if (!btn || !btn.dataset.route) return;
+      selectRoute(btn.dataset.route, true);
+    });
+  }
+
   el.btnPlay.onclick = () => {
     if (state.activeQuiz) {
       if (state.quizAnswered[state.activeQuiz.id]) resumeAfterQuiz();
@@ -804,6 +910,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
   el.btnCloseSummary.onclick = () => {
     el.quizSummary.classList.add('hidden');
     if (state.quizMode) el.quizHudBar.classList.remove('hidden');
+    syncQuizHudBodyClass();
   };
   el.btnExitQuiz.onclick = () => toggleQuizMode(false);
   el.btnRetryQuiz.onclick = () => toggleQuizMode(true);
@@ -827,6 +934,12 @@ import { createCar3DLayer } from './car3d.js?v=5';
     }
   });
 
+  el.toggleMapLabels.onclick = () => {
+    state.showMapLabels = !state.showMapLabels;
+    el.toggleMapLabels.classList.toggle('on', state.showMapLabels);
+    C.setMapLabelsPref(state.showMapLabels);
+  };
+
   el.toggleBuildings.onclick = () => {
     state.showBuildings = !state.showBuildings;
     el.toggleBuildings.classList.toggle('on', state.showBuildings);
@@ -840,7 +953,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
   };
 
   el.btnGoogleEarth.onclick = () => {
-    C.downloadGoogleEarthTour(state.route, state.pins);
+    C.downloadGoogleEarthTour(state.route, state.pins, state.activeRouteId);
     el.menuPopover.classList.add('hidden');
     el.btnMenu.classList.remove('active');
     showToast('Google Earth turu indirildi (.kml)');
