@@ -1,4 +1,4 @@
-import * as FB from '../firebase-client.js?v=4';
+import * as FB from '../firebase-client.js?v=9';
 import { createCar3DLayer } from '../car3d.js?v=5';
 
 (() => {
@@ -34,6 +34,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     car3d: null,
     carMarker: null,
     pinMarkers: [],
+    pinRecords: [],
     scrubbing: false
   };
 
@@ -133,8 +134,13 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       if (e.originalEvent && state.followCamera && !state.mapPinMode) {
         state.followCamera = false;
         el.freeCamPill.classList.remove('hidden');
+        syncPinVisibility();
       }
     });
+  });
+
+  map.on('move', () => {
+    if (!state.isPlaying || !state.followCamera) syncPinVisibility();
   });
 
   map.on('click', (e) => {
@@ -279,9 +285,22 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     }
   }
 
+  function syncPinVisibility(sample = null) {
+    if (!map || !state.route || !state.pinRecords.length) return;
+    const s = sample || C.sampleAtDistance(state.route, state.currentDist);
+    C.updatePinMarkersVisibility(map, state.pinRecords, {
+      currentDist: state.currentDist,
+      followCamera: state.followCamera,
+      isAdminPaused: !state.isPlaying,
+      carLat: s ? s.lat : null,
+      carLon: s ? s.lon : null
+    });
+  }
+
   function renderPins() {
     state.pinMarkers.forEach((m) => m.remove());
     state.pinMarkers = [];
+    state.pinRecords = [];
     el.pinCount.textContent = state.pins.length;
 
     el.scrubberPins.innerHTML = '';
@@ -338,7 +357,19 @@ import { createCar3DLayer } from '../car3d.js?v=5';
         .setPopup(popup)
         .addTo(map);
       state.pinMarkers.push(marker);
+      state.pinRecords.push({
+        pin,
+        marker,
+        el: mEl,
+        labelEl: mEl.querySelector('.pin-map-label'),
+        lastCulled: null,
+        lastDimmed: null,
+        lastLabelHidden: null,
+        lastNear: null
+      });
     });
+
+    syncPinVisibility();
 
     if (!state.pins.length) {
       el.pinsList.innerHTML = `
@@ -656,6 +687,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       el.scrubberFill.style.width = `${pct}%`;
       el.scrubberThumb.style.left = `${pct}%`;
     }
+    syncPinVisibility(sample);
   }
 
   function setPlaying(play) {
@@ -665,6 +697,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
       const s = C.sampleAtDistance(state.route, state.currentDist);
       applyCarAndCamera(s, 0.016, true);
     }
+    syncPinVisibility();
   }
 
   function jumpToDist(dist, lockCamera = true) {
@@ -694,6 +727,7 @@ import { createCar3DLayer } from '../car3d.js?v=5';
     state.followCamera = true;
     el.freeCamPill.classList.add('hidden');
     el.camLabel.textContent = C.CAMERA_PRESETS[next].short;
+    syncPinVisibility();
   }
 
   // Scrubber pointer events

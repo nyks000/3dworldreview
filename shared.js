@@ -169,6 +169,65 @@
     document.body.classList.toggle('hide-map-labels', !on);
   }
 
+  function updatePinMarkersVisibility(map, pinRecords, ctx = {}) {
+    if (!map || !Array.isArray(pinRecords) || !pinRecords.length) return;
+    const currentDist = Number(ctx.currentDist) || 0;
+    const followCamera = ctx.followCamera !== false;
+    const isAdminPaused = Boolean(ctx.isAdminPaused);
+
+    const pitch = map.getPitch();
+    const zoom = map.getZoom();
+    const center = map.getCenter();
+    const isTilted = pitch >= 20;
+
+    const useCarRef = followCamera && !isAdminPaused && ctx.carLat != null && ctx.carLon != null;
+    const refLat = useCarRef ? ctx.carLat : center.lat;
+    const refLon = useCarRef ? ctx.carLon : center.lng;
+
+    for (let i = 0; i < pinRecords.length; i++) {
+      const rec = pinRecords[i];
+      const pin = rec.pin;
+      const dGeo = haversineMeters(refLat, refLon, pin.lat, pin.lon);
+      const dRoute = pin.dist - currentDist;
+
+      const culled = isTilted ? dGeo > 450 : false;
+      const dimmed = !culled && isTilted && followCamera && !isAdminPaused
+        ? (dRoute < -45 || dRoute > 340)
+        : false;
+
+      let labelHidden = false;
+      if (pin.showOnMap === false || culled) {
+        labelHidden = true;
+      } else if (followCamera && !isAdminPaused) {
+        const maxAhead = isTilted ? 250 : 320;
+        labelHidden = !(dRoute >= -35 && dRoute <= maxAhead && dGeo <= maxAhead);
+      } else if (isTilted) {
+        labelHidden = dGeo > 260;
+      } else {
+        labelHidden = zoom < 15.0;
+      }
+
+      const isNear = !labelHidden && followCamera && !isAdminPaused && dRoute >= -15 && dRoute <= 110;
+
+      if (rec.lastCulled !== culled) {
+        rec.lastCulled = culled;
+        rec.el.classList.toggle('pin-culled', culled);
+      }
+      if (rec.lastDimmed !== dimmed) {
+        rec.lastDimmed = dimmed;
+        rec.el.classList.toggle('pin-dimmed', dimmed);
+      }
+      if (rec.labelEl && rec.lastLabelHidden !== labelHidden) {
+        rec.lastLabelHidden = labelHidden;
+        rec.labelEl.classList.toggle('label-culled', labelHidden);
+      }
+      if (rec.lastNear !== isNear) {
+        rec.lastNear = isNear;
+        rec.el.classList.toggle('is-near', isNear);
+      }
+    }
+  }
+
   function getStationType(typeId) {
     return STATION_TYPES[typeId] || STATION_TYPES.note;
   }
@@ -839,6 +898,7 @@
     saveLocalCachedPins,
     normalizePins,
     resolvePinsForRoute,
+    updatePinMarkersVisibility,
     openStreetView,
     downloadGoogleEarthTour,
     triggerDownload,

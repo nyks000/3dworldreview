@@ -1,4 +1,4 @@
-import * as FB from './firebase-client.js?v=4';
+import * as FB from './firebase-client.js?v=9';
 import { createCar3DLayer } from './car3d.js?v=5';
 
 (() => {
@@ -27,11 +27,11 @@ import { createCar3DLayer } from './car3d.js?v=5';
     lastPct: -1,
     lastBannerPinId: null,
     lastBannerDistText: '',
-    nearMarkerPinId: null,
     lastCarDist: null,
     car3d: null,
     carMarker: null,
     pinMarkers: [],
+    pinRecords: [],
     scrubbing: false,
     quizMode: false,
     activeQuiz: null,
@@ -146,8 +146,13 @@ import { createCar3DLayer } from './car3d.js?v=5';
       if (e.originalEvent && state.followCamera) {
         state.followCamera = false;
         el.freeCamPill.classList.remove('hidden');
+        syncPinVisibility();
       }
     });
+  });
+
+  map.on('move', () => {
+    if (!state.followCamera) syncPinVisibility();
   });
 
   map.on('load', () => {
@@ -184,7 +189,6 @@ import { createCar3DLayer } from './car3d.js?v=5';
     state.lastPct = -1;
     state.lastBannerPinId = null;
     state.lastBannerDistText = '';
-    state.nearMarkerPinId = null;
     el.pinBanner.classList.add('hidden');
     el.hudTotal.textContent = `/ ${(routeData.totalDistance / 1000).toFixed(1)} km`;
 
@@ -268,9 +272,22 @@ import { createCar3DLayer } from './car3d.js?v=5';
     }
   }
 
+  function syncPinVisibility(sample = null) {
+    if (!map || !state.route || !state.pinRecords.length) return;
+    const s = sample || C.sampleAtDistance(state.route, state.currentDist);
+    C.updatePinMarkersVisibility(map, state.pinRecords, {
+      currentDist: state.currentDist,
+      followCamera: state.followCamera,
+      isAdminPaused: false,
+      carLat: s ? s.lat : null,
+      carLon: s ? s.lon : null
+    });
+  }
+
   function renderPins() {
     state.pinMarkers.forEach((m) => m.remove());
     state.pinMarkers = [];
+    state.pinRecords = [];
     el.stationCount.textContent = state.pins.length;
 
     renderScrubberMarkers();
@@ -317,7 +334,19 @@ import { createCar3DLayer } from './car3d.js?v=5';
         .setPopup(popup)
         .addTo(map);
       state.pinMarkers.push(marker);
+      state.pinRecords.push({
+        pin,
+        marker,
+        el: mEl,
+        labelEl: mEl.querySelector('.pin-map-label'),
+        lastCulled: null,
+        lastDimmed: null,
+        lastLabelHidden: null,
+        lastNear: null
+      });
     });
+
+    syncPinVisibility();
 
     // Bottom sheet list
     if (!state.pins.length) {
@@ -577,14 +606,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
     }
 
     const nearPin = state.pins.find((p) => p.dist >= sample.dist - 15 && p.dist - sample.dist <= 110);
-    const nextNearId = nearPin ? nearPin.id : null;
-    if (nextNearId !== state.nearMarkerPinId) {
-      state.nearMarkerPinId = nextNearId;
-      state.pinMarkers.forEach((m) => {
-        const mEl = m.getElement();
-        if (mEl) mEl.classList.toggle('is-near', mEl.dataset.pinId === nextNearId);
-      });
-    }
+    syncPinVisibility(sample);
     if (nearPin) {
       const d = Math.max(0, Math.round(nearPin.dist - sample.dist));
       const dText = d === 0 ? 'Şimdi' : `${d} m`;
@@ -635,6 +657,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
     state.followCamera = true;
     el.freeCamPill.classList.add('hidden');
     el.camLabel.textContent = C.CAMERA_PRESETS[next].short;
+    syncPinVisibility();
   }
 
   // --- Kavşak Test Modu ---
@@ -962,6 +985,7 @@ import { createCar3DLayer } from './car3d.js?v=5';
   el.freeCamPill.onclick = () => {
     state.followCamera = true;
     el.freeCamPill.classList.add('hidden');
+    syncPinVisibility();
   };
 
   el.speedGroup.addEventListener('click', (e) => {

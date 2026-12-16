@@ -1226,8 +1226,20 @@ body.quiz-hud-visible .pin-banner {
   position: relative;
   cursor: pointer;
   transform-origin: bottom center;
-  transition: transform 0.14s ease;
+  transition: transform 0.14s ease, opacity 0.18s ease;
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+
+.pin-sticker-marker.pin-culled {
+  display: none !important;
+}
+
+.pin-sticker-marker.pin-dimmed {
+  opacity: 0.42;
+}
+
+.pin-map-label.label-culled {
+  display: none !important;
 }
 
 .pin-sticker-marker:hover {
