@@ -103,6 +103,8 @@ import { createCar3DLayer } from './car3d.js?v=5';
     quizSummarySeq: document.getElementById('quizSummarySeq'),
     btnExitQuiz: document.getElementById('btnExitQuiz'),
     btnRetryQuiz: document.getElementById('btnRetryQuiz'),
+    welcomeModal: document.getElementById('welcomeModal'),
+    btnWelcomeClose: document.getElementById('btnWelcomeClose'),
     toast: document.getElementById('toast')
   };
 
@@ -996,7 +998,26 @@ import { createCar3DLayer } from './car3d.js?v=5';
     if (e.target === el.stationsSheet) el.stationsSheet.classList.add('hidden');
   };
 
+  function closeWelcomeModal() {
+    if (el.welcomeModal) el.welcomeModal.classList.add('hidden');
+  }
+
+  if (el.btnWelcomeClose) el.btnWelcomeClose.onclick = closeWelcomeModal;
+  if (el.welcomeModal) {
+    el.welcomeModal.onclick = (e) => {
+      if (e.target === el.welcomeModal) closeWelcomeModal();
+    };
+  }
+
   window.addEventListener('keydown', (e) => {
+    if (el.welcomeModal && !el.welcomeModal.classList.contains('hidden')) {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        closeWelcomeModal();
+      }
+      return;
+    }
+
     if (state.activeQuiz && ['1', '2', '3', '4', '5'].includes(e.key)) {
       const num = Number(e.key);
       if (num <= state.activeQuiz.exitCount && !state.quizAnswered[state.activeQuiz.id]) {

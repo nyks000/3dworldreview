@@ -1449,6 +1449,56 @@ body.hide-map-labels .pin-map-label {
 }
 
 /* Toast */
+/* Welcome Attribution Modal */
+.welcome-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(11, 13, 17, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.welcome-card {
+  width: min(360px, 100%);
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 22px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+}
+
+.welcome-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.welcome-msg {
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.welcome-msg strong {
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.welcome-btn {
+  width: 100%;
+  margin-top: 4px;
+}
+
 .toast {
   position: fixed;
   bottom: calc(max(12px, env(safe-area-inset-bottom)) + 106px);
